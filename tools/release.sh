@@ -9,6 +9,9 @@
 # handover, chapter 7 and 11).
 #
 # Usage:  tools/release.sh [patch|minor|major] [-m MESSAGE] [--yes] [--merge-only]
+#                          [--release-now=A] [--merge-only=A] [--publish=A]
+#                          [--install=A] [--test-workers=W]
+#         tools/release.sh --resume | --abandon
 #
 # The script looks at the current branch and does what fits it:
 #
@@ -58,7 +61,38 @@
 #   -y, --yes          answer every question with yes (needs -m, except with
 #                      --merge-only); without a part, develop releases a minor
 #   --merge-only       feature branch: merge into develop, no release
+#   --release-now=A, --merge-only=A, --publish=A, --install=A
+#                      answer of that question for this run: yes | no | ask
+#   --test-workers=W   test workers of check.sh: free | all | <number> | ask
+#   --resume           continue a run that stopped after the local build at
+#                      the step where it stopped (see "Resume" below)
+#   --abandon          give up such a run: local main/develop back to the
+#                      state of origin, tag and helper branches deleted
 #   -h, --help         this text
+#
+# Resume (bundle v23): once main, the tag and develop are built locally and
+# the publish question is answered, every later step is noted in
+# .git/release-state (text, KEY<TAB>VALUE, never executed). If a step fails
+# there - GitHub answers with an error, a required check is red, the push or
+# the release check fails, the installation breaks - the local commits and
+# the tag stay as they are and the script names the step:
+#   tools/release.sh --resume   continues there; the commit is the same, so
+#                               checks that passed on GitHub stay passed and
+#                               no new CI run starts
+#   tools/release.sh --abandon  undoes the local build (needed when a check
+#                               is red because of the code: fix, new run)
+# --resume first checks that origin and the local main, develop and tag are
+# still where the state says; otherwise it refuses and says why. While a
+# state exists, a new run is refused.
+#
+# Answers given in advance (bundle v22, tools/answers.sh): every question
+# except the version part and the release message can be answered before
+# the run - built-in defaults RELEASE_NOW=yes MERGE_ONLY=yes PUBLISH=ask
+# INSTALL=yes TEST_WORKERS=free, then ~/.config/dev-conventions/release.conf
+# (all projects), then ~/.config/<tool>/release.conf (this project), then
+# the options above. The run says at its start which answers apply and
+# where they come from; an answer given in advance is printed instead of
+# asked. --yes answers every question with yes.
 #
 # Nothing leaves the machine before a question is answered with y (or
 # --yes). If a step fails, the script stops and prints what is left to do;
@@ -92,7 +126,10 @@
 # registration, checks, merge, release check, install, each answer to a
 # question) prints its duration when it ends; the end of the run, also
 # after a stop, lists all steps with their duration and the total
-# ("Time measurement release.sh").
+# ("Time measurement release.sh"). Waiting for an answer is never part of
+# a step: the time a question of release.sh or of check.sh (test workers)
+# waits is listed as its own "Answer to: ..." line, and the end shows the
+# time of the tool and the time spent waiting for answers separately.
 #
 # Waiting for the registration shows every new answer of gh (e.g. "no checks
 # reported on the ... branch") and a line every RELEASE_HEARTBEAT seconds
@@ -127,8 +164,15 @@ if [[ ! -f "$(dirname "${BASH_SOURCE[0]}")/output.sh" ]]; then
 fi
 # shellcheck source=tools/output.sh disable=SC1091  # path chosen at run time
 source "$(dirname "${BASH_SOURCE[0]}")/output.sh"
+if [[ ! -f "$(dirname "${BASH_SOURCE[0]}")/answers.sh" ]]; then
+    echo "release.sh: tools/answers.sh is missing - copy tools/answers.sh of the dev-conventions bundle" >&2
+    exit 2
+fi
+# shellcheck source=tools/answers.sh disable=SC1091  # path chosen at run time
+source "$(dirname "${BASH_SOURCE[0]}")/answers.sh"
 
 cd "$(git rev-parse --show-toplevel)"
+STATE="$(git rev-parse --git-dir)/release-state"   # resume (bundle v23)
 TOOL="$(sed -n 's/^name = "\(.*\)"/\1/p' pyproject.toml | head -n 1)"
 attr='s/^version = { *attr = "\([A-Za-z0-9_]*\)\.__version__" *}/\1/p'
 PKG="$(sed -n "$attr" pyproject.toml | head -n 1)"
@@ -154,29 +198,46 @@ INTERVAL=$((POLL > 0 ? POLL : 1))
 # --- time measurement --------------------------------------------------------------
 STEPS=()
 START=$SECONDS
+WAITED=0           # seconds spent waiting for answers, not part of any step
+# check.sh notes the time its question waited here ("<seconds><TAB><question>")
+RELEASE_WAIT_FILE="$(mktemp)"
+export RELEASE_WAIT_FILE
 
-# record LABEL SECONDS - print the duration of a finished step and remember it
+# record LABEL SECONDS - print the duration of a finished step and remember it;
+# a label "Answer to: ..." counts as waiting for the user
 record() {
     detail "[$(date +%T)] $1: $2 s"
     STEPS+=("$1"$'\t'"$2 s")
+    [[ "$1" != "Answer to: "* ]] || WAITED=$((WAITED + $2))
 }
 
-# timed LABEL COMMAND... - run a command, note its duration, keep its exit code
+# timed LABEL COMMAND... - run a command, note its duration, keep its exit code;
+# the time a question inside the command waited is noted on its own line
 timed() {
-    local label="$1" begin=$SECONDS code=0
+    local label="$1" begin=$SECONDS code=0 seen waited=0 seconds question
     shift
+    seen="$(wc -l <"$RELEASE_WAIT_FILE")"
     "$@" || code=$?
-    record "$label" $((SECONDS - begin))
+    while IFS=$'\t' read -r seconds question; do
+        [[ "$seconds" =~ ^[0-9]+$ ]] || continue
+        waited=$((waited + seconds))
+        record "Answer to: $question" "$seconds"
+    done < <(tail -n +"$((seen + 1))" "$RELEASE_WAIT_FILE")
+    record "$label" $((SECONDS - begin - waited))
     return "$code"
 }
 
-# summary - list all noted steps and the total; runs at every end of the script
+# summary - list all noted steps, the time of the tool and the waiting time;
+# runs at every end of the script
 summary() {
-    local line
+    local line total=$((SECONDS - START))
+    rm -f "$RELEASE_WAIT_FILE"
     ((${#STEPS[@]})) || return 0
     title "Time measurement release.sh"
     for line in "${STEPS[@]}"; do timing "${line%%$'\t'*}" "${line#*$'\t'}"; done
-    timing "${B}Total${X}" "$((SECONDS - START)) s"
+    timing "${B}Total (tool)${X}" "$((total - WAITED)) s"
+    timing "Waiting for answers" "$WAITED s"
+    timing "Total" "$total s"
 }
 # finish - result block at every end after the start: DONE or FAILED
 DONE_TEXT="" STARTED=false
@@ -191,9 +252,13 @@ finish() {
     fi
 }
 LOCAL_ONLY=false   # true while main/develop hold local merges not yet on origin
+RESUMABLE=false    # true once .git/release-state describes this run
 on_exit() {
     local code=$?
-    if ((code)) && $LOCAL_ONLY; then
+    if ((code)) && $RESUMABLE && [[ -f "$STATE" ]]; then
+        note "stopped at: $(stage_text "$(state_get STAGE)") - local main, develop and the tag are kept"
+        note "continue there: tools/release.sh --resume    give up: tools/release.sh --abandon"
+    elif ((code)) && $LOCAL_ONLY; then
         undo_local
         note "local main and develop are back at the state of origin; $WORK keeps its commits"
     fi
@@ -202,13 +267,20 @@ on_exit() {
 }
 trap on_exit EXIT
 
-# ask QUESTION - succeeds for y/Y (also j/J); --yes answers yes, end of input no.
+# ask KEY QUESTION - succeeds for y/Y (also j/J); --yes answers yes, an answer
+# given in advance (tools/answers.sh, key KEY) is printed instead of asked,
+# end of input is no.
 ask() {
     local answer="" begin=$SECONDS
-    if $YES; then echo "$1 [y/N] y"; return 0; fi
-    attention "$1"
-    read -r -p "$1 [y/N] " answer || answer=""
-    record "Answer to: $1" $((SECONDS - begin))
+    if $YES; then echo "$2 [y/N] y"; return 0; fi
+    # shellcheck disable=SC2153  # ANSWER is declared in tools/answers.sh
+    case "${ANSWER[$1]}" in
+        yes) echo "$2 [y/N] y  $(ts "(given: $1=yes, ${ANSWER_FROM[$1]})")"; return 0 ;;
+        no)  echo "$2 [y/N] n  $(ts "(given: $1=no, ${ANSWER_FROM[$1]})")"; return 1 ;;
+    esac
+    attention "$2"
+    read -r -p "$2 [y/N] " answer || answer=""
+    record "Answer to: $2" $((SECONDS - begin))
     [[ "$answer" =~ ^[jJyY]$ ]]
 }
 
@@ -223,13 +295,18 @@ poll() {
 }
 
 # --- options -----------------------------------------------------------------
-PART="" MESSAGE="" YES=false MERGE_ONLY=false
+PART="" MESSAGE="" YES=false MERGE_ONLY=false OPTIONS=() RESUME=false ABANDON=false
 while (($#)); do
     case "$1" in
         patch|minor|major) PART="$1" ;;
         -m|--message) (($# >= 2)) || die "-m needs a text"; MESSAGE="$2"; shift ;;
         -y|--yes) YES=true ;;
         --merge-only) MERGE_ONLY=true ;;
+        --resume) RESUME=true ;;
+        --abandon) ABANDON=true ;;
+        --release-now=*|--merge-only=*|--publish=*|--install=*|--test-workers=*)
+            key="${1%%=*}" key="${key#--}" key="${key//-/_}"
+            OPTIONS+=("${key^^}=${1#*=}") ;;
         -h|--help) awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"
                    exit 0 ;;
         *) die "usage: tools/release.sh [patch|minor|major] [-m MESSAGE] [--yes] [--merge-only]" ;;
@@ -237,7 +314,14 @@ while (($#)); do
     shift
 done
 if $MERGE_ONLY && [[ -n "$PART" ]]; then die "--merge-only and a version part exclude each other"; fi
-if $YES && ! $MERGE_ONLY && [[ -z "$MESSAGE" ]]; then
+answers_load || exit 2
+for option in "${OPTIONS[@]}"; do
+    answer_set "${option%%=*}" "${option#*=}" "option" || exit 2
+done
+# check.sh reads the number of test workers from the environment
+if [[ "${ANSWER_FROM[TEST_WORKERS]}" != default ]]; then export TEST_WORKERS="${ANSWER[TEST_WORKERS]}"; fi
+info "answers: $(answers_line)"
+if $YES && ! $MERGE_ONLY && ! $RESUME && ! $ABANDON && [[ -z "$MESSAGE" ]]; then
     die "--yes needs the release message: -m \"...\""
 fi
 
@@ -553,44 +637,9 @@ tag_check() {
     timed "Release check of $1" watch_run "$id" || die "release check of $1 failed - see GitHub"
 }
 
-# --- starting point ------------------------------------------------------------
-STARTED=true
-[[ -z "$(git status --porcelain)" ]] || die "uncommitted changes - commit or stash them first"
-BRANCH="$(git rev-parse --abbrev-ref HEAD)"
-case "$BRANCH" in
-    feature/?*) KIND=feature ;;
-    hotfix/?*)  KIND=hotfix ;;
-    develop)    KIND=develop ;;
-    main)       die "main only receives releases - use feature/<name>, develop or hotfix/<name>" ;;
-    *)          die "branch $BRANCH: expected feature/<name>, develop or hotfix/<name>" ;;
-esac
-if [[ "$KIND" == hotfix && -n "$PART" && "$PART" != patch ]]; then
-    die "a hotfix is always a patch release"
-fi
-if $MERGE_ONLY && [[ "$KIND" != feature ]]; then die "--merge-only is for feature branches"; fi
-command -v gh >/dev/null || die "the GitHub CLI gh is required (sudo apt install gh)"
-gh auth status >/dev/null 2>&1 || die "gh is not logged in - run: gh auth login"
-
-git fetch --quiet --tags origin
-for branch in main develop; do
-    git switch --quiet "$branch"
-    git merge --quiet --ff-only "origin/$branch" \
-        || die "$branch differs from origin/$branch - clean that up first"
-done
-git switch --quiet "$BRANCH"
-git merge-base --is-ancestor main develop \
-    || die "develop does not contain main (hotfix not merged back?) - merge main into develop first"
-
-LAST="$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' main 2>/dev/null)" \
-    || die "no release tag vX.Y.Z on main"
-grep -q "^__version__ = \"${LAST#v}\"$" "$INIT" \
-    || die "$INIT does not say ${LAST#v} (version of $LAST) - was it changed by hand?"
-
-# --- where origin stood at the start (parallel work, see publish) -------------------
-ORIGIN_MAIN="$(git rev-parse origin/main)"
-ORIGIN_DEVELOP="$(git rev-parse origin/develop)"
-WORK="$BRANCH"     # the branch the run started on; it keeps its commits in every case
-TAG="" RB="" MB="" PR_MAIN="" PR_DEVELOP=""
+# --- local build, publishing and resume: the helpers --------------------------------
+ORIGIN_MAIN="" ORIGIN_DEVELOP="" WORK="" FLOW="" INTEGRATED="" RELEASED="" DEVELOP_TO="" DIRECT=""
+TAG="" RB="" MB="" PR_MAIN="" PR_DEVELOP="" SUBJECT=""
 
 # undo_local - main and develop back where origin had them at the start, the tag
 # and the helper branch of this run deleted; the work branch keeps its commits
@@ -637,6 +686,8 @@ publish() {
     fi
     ((code)) || return 0
     if moved; then
+        rm -f "$STATE"
+        RESUMABLE=false
         undo_local
         die "main or develop changed on origin while this run waited (parallel work) - nothing
 was published; local main and develop are back at the state of origin, $WORK keeps its commits.
@@ -655,6 +706,323 @@ drop_remote() {
     done
 }
 
+
+# --- resume: state of a run after the local build (.git/release-state) --------------
+STATE_KEYS=(FLOW STAGE WORK KIND BRANCH TOOL TAG SUBJECT RB MB PR_MAIN PR_DEVELOP RELEASED DEVELOP_TO
+            INTEGRATED ORIGIN_MAIN ORIGIN_DEVELOP DIRECT)
+STAGE=""
+
+# state_save STAGE - note the next step and everything needed to continue there
+state_save() {
+    local key
+    STAGE="$1"
+    for key in "${STATE_KEYS[@]}"; do printf '%s\t%s\n' "$key" "${!key:-}"; done >"$STATE.tmp"
+    mv "$STATE.tmp" "$STATE"
+    RESUMABLE=true
+}
+
+# state_get KEY - one value of the state file
+state_get() {
+    awk -F '\t' -v k="$1" '$1 == k { print substr($0, length(k) + 2); exit }' "$STATE" 2>/dev/null
+}
+
+# state_load - read the state file (only the known keys; never executed)
+state_load() {
+    local key value
+    while IFS=$'\t' read -r key value; do
+        case " ${STATE_KEYS[*]} " in
+            *" $key "*) printf -v "$key" '%s' "$value" ;;
+            *) die "$STATE: unknown line '$key' - delete the file and start again" ;;
+        esac
+    done <"$STATE"
+}
+
+# state_done - the run is complete: nothing to resume
+state_done() {
+    rm -f "$STATE"
+    RESUMABLE=false
+}
+
+# stage_text STAGE - what a step does, for the messages
+stage_text() {
+    case "$1" in
+        checks)         echo "required checks of $(git rev-parse --short "${RELEASED:-HEAD}" 2>/dev/null) on GitHub" ;;
+        publish)        echo "push of main, develop and ${TAG:-the tag}" ;;
+        fallback_merge) echo "merge of pull request #$PR_MAIN (GitHub refused the direct push)" ;;
+        fallback_tag)   echo "tag ${TAG:-} on the merge commit of GitHub" ;;
+        tagcheck)       echo "release check of ${TAG:-the tag}" ;;
+        mergeback)      echo "merge of ${TAG:-the release} back into develop" ;;
+        samecode)       echo "bit-identity check" ;;
+        install)        echo "installation of ${TAG:-the release}" ;;
+        merge_checks)   echo "required checks of $(git rev-parse --short "${INTEGRATED:-HEAD}" 2>/dev/null) for develop" ;;
+        merge_publish)  echo "push of develop" ;;
+        *)              echo "$1" ;;
+    esac
+}
+
+# --- the steps after the local build; each notes the next one ---------------------
+step_checks() {
+    title "Release $TAG · step 2/3 · GitHub: required checks of $(git rev-parse --short "$RELEASED")"
+    start_check "$RB" "$RELEASED" main "$SUBJECT"
+    PR_MAIN="$PR"
+    if [[ -n "$DEVELOP_TO" && "$DEVELOP_TO" != "$RELEASED" ]]; then
+        # a hotfix while develop collects: a second state, checked at the same time
+        MB="merge/$TAG"
+        start_check "$MB" "$DEVELOP_TO" develop "Merge $TAG into develop"
+        PR_DEVELOP="$PR"
+    fi
+    state_save checks
+    checks "$PR_MAIN"
+    [[ -z "$PR_DEVELOP" ]] || checks "$PR_DEVELOP"
+    state_save publish
+}
+
+step_publish() {
+    local refs
+    title "Release $TAG · step 3/3 · publish: main, develop and $TAG"
+    refs=("$RELEASED:refs/heads/main" "refs/tags/$TAG")
+    [[ -z "$DEVELOP_TO" ]] || refs+=("$DEVELOP_TO:refs/heads/develop")
+    if timed "Push main, develop and $TAG" publish "${refs[@]}"; then
+        LOCAL_ONLY=false
+        DIRECT=true
+        info "main and $TAG are $(git rev-parse --short "$RELEASED"), the commit GitHub checked"
+        git fetch --quiet origin
+        drop_remote "$RB" "$MB"
+        state_save tagcheck
+    else
+        DIRECT=false
+        note "GitHub refused the direct push (a rule wants pull requests) - merging pull request #$PR_MAIN instead"
+        state_save fallback_merge
+    fi
+}
+
+step_fallback_merge() {
+    git tag -d "$TAG" >/dev/null 2>&1 || true
+    git fetch --quiet origin
+    if [[ "$(tree origin/main)" != "$(tree "$RELEASED")" ]]; then
+        timed "Merge of PR #$PR_MAIN" merge_pull_request "$PR_MAIN" "$SUBJECT"
+    fi
+    LOCAL_ONLY=false
+    state_save fallback_tag
+}
+
+step_fallback_tag() {
+    git fetch --quiet origin
+    git switch --quiet main
+    git merge --quiet --ff-only origin/main
+    [[ "$(tree main)" == "$(tree "$RELEASED")" ]] \
+        || die "main after the merge differs from the checked commit - check on GitHub before tagging"
+    git rev-parse --quiet --verify "refs/tags/$TAG" >/dev/null || git tag -a "$TAG" -m "$SUBJECT"
+    timed "Push $TAG" git push --quiet origin "$TAG"
+    drop_remote "$RB"
+    state_save tagcheck
+}
+
+step_tagcheck() {
+    info "Release check of $TAG ..."
+    tag_check "$TAG"
+    pass "$TAG is published" ""
+    DONE_TEXT="$TAG is published"
+    state_save mergeback
+}
+
+# back into develop: only when the direct push was refused, or on a conflict
+step_mergeback() {
+    if [[ -z "$DEVELOP_TO" ]] || [[ "$DIRECT" != true ]]; then
+        MB="merge/$TAG"
+        git switch --quiet develop
+        git reset --quiet --hard "$ORIGIN_DEVELOP"
+        git switch --quiet -C "$MB" main
+        if ! git merge --quiet --no-ff develop -m "Merge develop into $MB" >/dev/null; then
+            git merge --abort
+            git switch --quiet main
+            state_done
+            die "$TAG is released, but merging it back into develop has conflicts. Finish by hand:
+  git switch $MB && git merge --no-ff develop   (fix the files, git add ..., git commit)
+  git push -u origin $MB && gh pr create --base develop --head $MB --fill
+then merge the pull request once its checks are green"
+        fi
+        integrate "$MB" develop "Merge $TAG into develop"
+        git branch -q -D "$MB" 2>/dev/null || true
+    fi
+    git switch --quiet develop
+    [[ "$RB" == "$WORK" ]] || git branch -q -D "$RB" 2>/dev/null || true
+    state_save samecode
+}
+
+step_samecode() {
+    echo
+    if [[ "$(tree develop)" == "$(tree main)" ]] || [[ "$KIND" == develop ]]; then
+        tools/same-code.sh main develop "$TAG" || die "main, develop and $TAG differ - check them"
+    else
+        tools/same-code.sh main "$TAG" || die "main and $TAG differ - check them"
+        note "develop also holds the features that are not released yet."
+    fi
+    state_save install
+}
+
+step_install() {
+    echo
+    if ask INSTALL "Install $TAG now (./install.sh $TAG)?"; then
+        # shellcheck disable=SC2086  # INSTALL_CMD may carry arguments
+        timed "Installation $TAG" $INSTALL_CMD "$TAG"
+        "$HOME/.local/bin/$TOOL" --version \
+            || note "Warning: $HOME/.local/bin/$TOOL --version failed" >&2
+        if [[ -x tools/after-install.sh ]]; then
+            tools/after-install.sh "$TAG" || note "Warning: tools/after-install.sh failed" >&2
+        fi
+    else
+        note "Install later with: ./install.sh $TAG"
+    fi
+    DONE_TEXT="$TAG is published"
+    state_done
+}
+
+# feature into develop without a release
+step_merge_checks() {
+    title "Feature $BRANCH · step 2/3 · GitHub: required checks of $(git rev-parse --short "$INTEGRATED")"
+    start_check "$BRANCH" "$INTEGRATED" develop "Merge $BRANCH into develop"
+    PR_DEVELOP="$PR"
+    state_save merge_checks
+    checks "$PR_DEVELOP"
+    state_save merge_publish
+}
+
+step_merge_publish() {
+    title "Feature $BRANCH · step 3/3 · publish: develop"
+    if timed "Push develop" publish "$INTEGRATED:refs/heads/develop"; then
+        info "develop is $(git rev-parse --short "$INTEGRATED"), the commit GitHub checked"
+    else
+        note "GitHub refused the direct push (a rule wants pull requests) - merging pull request #$PR_DEVELOP instead"
+        git fetch --quiet origin
+        if [[ "$(tree origin/develop)" != "$(tree "$INTEGRATED")" ]]; then
+            timed "Merge of PR #$PR_DEVELOP" merge_pull_request "$PR_DEVELOP" "Merge $BRANCH into develop"
+        fi
+        git fetch --quiet origin
+        git switch --quiet develop
+        git merge --quiet --ff-only origin/develop
+    fi
+    LOCAL_ONLY=false
+    drop_remote "$BRANCH"
+    pass "$BRANCH is merged into develop" ""
+    DONE_TEXT="$BRANCH is merged into develop"
+    note "Delete the local feature branch with: git branch -d $BRANCH"
+    state_done
+}
+
+# run_steps - from the noted step to the end
+run_steps() {
+    while [[ -f "$STATE" ]]; do
+        case "$STAGE" in
+            checks)         step_checks ;;
+            publish)        step_publish ;;
+            fallback_merge) step_fallback_merge ;;
+            fallback_tag)   step_fallback_tag ;;
+            tagcheck)       step_tagcheck ;;
+            mergeback)      step_mergeback ;;
+            samecode)       step_samecode ;;
+            install)        step_install ;;
+            merge_checks)   step_merge_checks ;;
+            merge_publish)  step_merge_publish ;;
+            *)              die "$STATE: unknown step '$STAGE' - delete the file and start again" ;;
+        esac
+    done
+}
+
+# resume_check - origin and the local refs must be where the state says
+resume_check() {
+    git fetch --quiet --tags origin
+    case "$STAGE" in
+        checks|publish|merge_checks|merge_publish)
+            [[ "$(git rev-parse origin/main)" == "$ORIGIN_MAIN" \
+               && "$(git rev-parse origin/develop)" == "$ORIGIN_DEVELOP" ]] \
+                || die "main or develop changed on origin since the stop (parallel work) - nothing can be
+continued: tools/release.sh --abandon, then start again (the new state is gated and checked)"
+            if [[ "$FLOW" == release ]]; then
+                [[ "$(git rev-parse main)" == "$RELEASED" ]] || die "local main is not the built release $RELEASED"
+                [[ "$(git rev-parse "$TAG^{commit}" 2>/dev/null)" == "$RELEASED" ]] \
+                    || die "local tag $TAG is not on the built release $RELEASED"
+                [[ -z "$DEVELOP_TO" || "$(git rev-parse develop)" == "$DEVELOP_TO" ]] \
+                    || die "local develop is not the built state $DEVELOP_TO"
+            else
+                [[ "$(git rev-parse develop)" == "$INTEGRATED" ]] || die "local develop is not the merge $INTEGRATED"
+            fi ;;
+    esac
+}
+
+# --- a waiting run: resume or abandon it -----------------------------------------
+if [[ -f "$STATE" ]] && ! $RESUME && ! $ABANDON; then
+    state_load
+    die "a release run stopped at: $(stage_text "$STAGE")
+continue it: tools/release.sh --resume    or give it up: tools/release.sh --abandon"
+fi
+if $ABANDON; then
+    STARTED=true
+    [[ -f "$STATE" ]] || die "nothing to abandon - no stopped run ($STATE)"
+    state_load
+    case "$STAGE" in
+        checks|publish|merge_checks|merge_publish)
+            undo_local
+            [[ "$RB" == "$WORK" ]] || drop_remote "$RB"
+            drop_remote "$MB"
+            DONE_TEXT="abandoned: local main and develop are back at the state of origin, ${TAG:-the tag} deleted; $WORK keeps its commits" ;;
+        *)
+            DONE_TEXT="the stopped run is forgotten; ${TAG:-the release} was already published - nothing undone" ;;
+    esac
+    state_done
+    exit 0
+fi
+if $RESUME; then
+    STARTED=true
+    [[ -f "$STATE" ]] || die "nothing to resume - no stopped run ($STATE)"
+    [[ -z "$(git status --porcelain)" ]] || die "uncommitted changes - commit or stash them first"
+    state_load
+    resume_check
+    title "Resume ${TAG:-$BRANCH} at: $(stage_text "$STAGE")"
+    RESUMABLE=true
+    case "$STAGE" in checks|publish|merge_checks|merge_publish) LOCAL_ONLY=true ;; esac
+    run_steps
+    exit 0
+fi
+
+# --- starting point ------------------------------------------------------------
+STARTED=true
+[[ -z "$(git status --porcelain)" ]] || die "uncommitted changes - commit or stash them first"
+BRANCH="$(git rev-parse --abbrev-ref HEAD)"
+case "$BRANCH" in
+    feature/?*) KIND=feature ;;
+    hotfix/?*)  KIND=hotfix ;;
+    develop)    KIND=develop ;;
+    main)       die "main only receives releases - use feature/<name>, develop or hotfix/<name>" ;;
+    *)          die "branch $BRANCH: expected feature/<name>, develop or hotfix/<name>" ;;
+esac
+if [[ "$KIND" == hotfix && -n "$PART" && "$PART" != patch ]]; then
+    die "a hotfix is always a patch release"
+fi
+if $MERGE_ONLY && [[ "$KIND" != feature ]]; then die "--merge-only is for feature branches"; fi
+command -v gh >/dev/null || die "the GitHub CLI gh is required (sudo apt install gh)"
+gh auth status >/dev/null 2>&1 || die "gh is not logged in - run: gh auth login"
+
+git fetch --quiet --tags origin
+for branch in main develop; do
+    git switch --quiet "$branch"
+    git merge --quiet --ff-only "origin/$branch" \
+        || die "$branch differs from origin/$branch - clean that up first"
+done
+git switch --quiet "$BRANCH"
+git merge-base --is-ancestor main develop \
+    || die "develop does not contain main (hotfix not merged back?) - merge main into develop first"
+
+LAST="$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' main 2>/dev/null)" \
+    || die "no release tag vX.Y.Z on main"
+grep -q "^__version__ = \"${LAST#v}\"$" "$INIT" \
+    || die "$INIT does not say ${LAST#v} (version of $LAST) - was it changed by hand?"
+
+# --- where origin stood at the start (parallel work, see publish) -------------------
+ORIGIN_MAIN="$(git rev-parse origin/main)"
+ORIGIN_DEVELOP="$(git rev-parse origin/develop)"
+WORK="$BRANCH"     # the branch the run started on; it keeps its commits in every case
+
 # --- feature: rebase, then merge into develop or release at once --------------------
 if [[ "$KIND" == feature ]]; then
     title "Feature $BRANCH · step 1/3 · local: rebase onto develop"
@@ -667,7 +1035,7 @@ and start tools/release.sh again"
     fi
     if $MERGE_ONLY; then
         RELEASE=false
-    elif [[ -n "$PART" ]] || ask "Build the release now?"; then
+    elif [[ -n "$PART" ]] || ask RELEASE_NOW "Build the release now?"; then
         RELEASE=true
     else
         RELEASE=false
@@ -675,7 +1043,7 @@ and start tools/release.sh again"
     if ! $RELEASE; then
         # shellcheck disable=SC2086  # CHECK_CMD may carry arguments
         timed "Gates $BRANCH" $CHECK_CMD || die "quality gates failed on $BRANCH - develop is unchanged"
-        if ! $MERGE_ONLY && ! ask "Merge $BRANCH into develop (push, PR, checks)?"; then
+        if ! $MERGE_ONLY && ! ask MERGE_ONLY "Merge $BRANCH into develop (push, PR, checks)?"; then
             note "Not pushed; develop is unchanged. Later: tools/release.sh on $BRANCH"
             exit 0
         fi
@@ -683,25 +1051,9 @@ and start tools/release.sh again"
         git merge --quiet --no-ff "$BRANCH" -m "Merge $BRANCH into develop"
         LOCAL_ONLY=true
         INTEGRATED="$(git rev-parse develop)"
-        title "Feature $BRANCH · step 2/3 · GitHub: required checks of $(git rev-parse --short "$INTEGRATED")"
-        start_check "$BRANCH" "$INTEGRATED" develop "Merge $BRANCH into develop"
-        PR_DEVELOP="$PR"
-        checks "$PR_DEVELOP"
-        title "Feature $BRANCH · step 3/3 · publish: develop"
-        if timed "Push develop" publish "$INTEGRATED:refs/heads/develop"; then
-            info "develop is $(git rev-parse --short "$INTEGRATED"), the commit GitHub checked"
-        else
-            note "GitHub refused the direct push (a rule wants pull requests) - merging pull request #$PR_DEVELOP instead"
-            timed "Merge of PR #$PR_DEVELOP" merge_pull_request "$PR_DEVELOP" "Merge $BRANCH into develop"
-            LOCAL_ONLY=false
-            git fetch --quiet origin
-            git merge --quiet --ff-only origin/develop
-        fi
-        LOCAL_ONLY=false
-        drop_remote "$BRANCH"
-        pass "$BRANCH is merged into develop" ""
-        DONE_TEXT="$BRANCH is merged into develop"
-        note "Delete the local feature branch with: git branch -d $BRANCH"
+        FLOW=merge
+        state_save merge_checks
+        run_steps
         exit 0
     fi
     # release at once: the feature joins develop here, the gates run once on the release
@@ -808,7 +1160,7 @@ fi
 git switch --quiet "$RB"
 
 echo
-if ! ask "Publish $TAG (GitHub checks it once, then main, develop and the tag)?"; then
+if ! ask PUBLISH "Publish $TAG (GitHub checks it once, then main, develop and the tag)?"; then
     KEEP="$RB" RB=""         # the release commit stays on its branch for later
     undo_local
     git switch --quiet "$KEEP"
@@ -816,88 +1168,7 @@ if ! ask "Publish $TAG (GitHub checks it once, then main, develop and the tag)?"
     exit 0
 fi
 
-# --- release: GitHub checks the commits -----------------------------------------
-title "Release $TAG · step 2/3 · GitHub: required checks of $(git rev-parse --short "$RELEASED")"
-start_check "$RB" "$RELEASED" main "$SUBJECT"
-PR_MAIN="$PR"
-if [[ -n "$DEVELOP_TO" && "$DEVELOP_TO" != "$RELEASED" ]]; then
-    # a hotfix while develop collects: a second state, checked at the same time
-    MB="merge/$TAG"
-    start_check "$MB" "$DEVELOP_TO" develop "Merge $TAG into develop"
-    PR_DEVELOP="$PR"
-fi
-checks "$PR_MAIN"
-[[ -z "$PR_DEVELOP" ]] || checks "$PR_DEVELOP"
-
-# --- release: publish -------------------------------------------------------------
-title "Release $TAG · step 3/3 · publish: main, develop and $TAG"
-REFS=("$RELEASED:refs/heads/main" "refs/tags/$TAG")
-[[ -z "$DEVELOP_TO" ]] || REFS+=("$DEVELOP_TO:refs/heads/develop")
-if timed "Push main, develop and $TAG" publish "${REFS[@]}"; then
-    LOCAL_ONLY=false
-    DIRECT=true
-    info "main and $TAG are $(git rev-parse --short "$RELEASED"), the commit GitHub checked"
-    git fetch --quiet origin
-    drop_remote "$RB" "$MB"
-else
-    DIRECT=false
-    note "GitHub refused the direct push (a rule wants pull requests) - merging pull request #$PR_MAIN instead"
-    git tag -d "$TAG" >/dev/null
-    timed "Merge of PR #$PR_MAIN" merge_pull_request "$PR_MAIN" "$SUBJECT"
-    LOCAL_ONLY=false
-    git fetch --quiet origin
-    git switch --quiet main
-    git merge --quiet --ff-only origin/main
-    [[ "$(tree main)" == "$(tree "$RELEASED")" ]] \
-        || die "main after the merge differs from the checked commit - check on GitHub before tagging"
-    git tag -a "$TAG" -m "$SUBJECT"
-    timed "Push $TAG" git push --quiet origin "$TAG"
-    drop_remote "$RB"
-fi
-info "Release check of $TAG ..."
-tag_check "$TAG"
-pass "$TAG is published" ""
-DONE_TEXT="$TAG is published"
-
-# --- back into develop: only when the direct push was refused, or on a conflict -----
-if [[ -z "$DEVELOP_TO" ]] || ! $DIRECT; then
-    MB="merge/$TAG"
-    git switch --quiet develop
-    git reset --quiet --hard "$ORIGIN_DEVELOP"
-    git switch --quiet -C "$MB" main
-    if ! git merge --quiet --no-ff develop -m "Merge develop into $MB" >/dev/null; then
-        git merge --abort
-        git switch --quiet main
-        die "$TAG is released, but merging it back into develop has conflicts. Finish by hand:
-  git switch $MB && git merge --no-ff develop   (fix the files, git add ..., git commit)
-  git push -u origin $MB && gh pr create --base develop --head $MB --fill
-then merge the pull request once its checks are green"
-    fi
-    integrate "$MB" develop "Merge $TAG into develop"
-    git branch -q -D "$MB" 2>/dev/null || true
-fi
-git switch --quiet develop
-[[ "$RB" == "$WORK" ]] || git branch -q -D "$RB" 2>/dev/null || true
-
-# --- bit-identical? --------------------------------------------------------------
-echo
-if [[ "$(tree develop)" == "$(tree main)" ]] || [[ "$KIND" == develop ]]; then
-    tools/same-code.sh main develop "$TAG" || die "main, develop and $TAG differ - check them"
-else
-    tools/same-code.sh main "$TAG" || die "main and $TAG differ - check them"
-    note "develop also holds the features that are not released yet."
-fi
-
-# --- install ------------------------------------------------------------------------
-echo
-if ask "Install $TAG now (./install.sh $TAG)?"; then
-    # shellcheck disable=SC2086  # INSTALL_CMD may carry arguments
-    timed "Installation $TAG" $INSTALL_CMD "$TAG"
-    "$HOME/.local/bin/$TOOL" --version \
-        || note "Warning: $HOME/.local/bin/$TOOL --version failed" >&2
-    if [[ -x tools/after-install.sh ]]; then
-        tools/after-install.sh "$TAG" || note "Warning: tools/after-install.sh failed" >&2
-    fi
-else
-    note "Install later with: ./install.sh $TAG"
-fi
+# --- release: checks on GitHub, publish, release check, install (resumable) --------
+FLOW=release
+state_save checks
+run_steps

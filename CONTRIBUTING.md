@@ -61,11 +61,11 @@ Create the privacy lists from the samples, then replace the sample terms with yo
 address on its own line in the allow list may appear as author or committer:
 
 ~~~bash
-mkdir -p ~/.config/session-snap/privacy && cp -n examples/privacy/denylist.sample.txt ~/.config/session-snap/privacy/denylist.txt && cp -n examples/privacy/allowlist.sample.txt ~/.config/session-snap/privacy/allowlist.txt && chmod 600 ~/.config/session-snap/privacy/*.txt
+mkdir -p ~/.config/session-snap/privacy && cp --update=none examples/privacy/denylist.sample.txt ~/.config/session-snap/privacy/denylist.txt && cp --update=none examples/privacy/allowlist.sample.txt ~/.config/session-snap/privacy/allowlist.txt && chmod 600 ~/.config/session-snap/privacy/*.txt
 ~~~
 
 - Normal user: the files are yours and lie below `~/.config`.
-- `cp -n` never overwrites lists you already have.
+- `cp --update=none` never overwrites lists you already have (not `cp -n`: coreutils 9.4 warns about it, 9.2 and later fail when a file is skipped).
 - The full folder layout (XDG base directories, what lives where and why) is in
   [docs/user.md, folder layout](docs/user.md#sec-layout).
 
@@ -84,19 +84,28 @@ pre-push hook and in CI (one step per gate):
 | security | bandit | no finding |
 | tests | pytest + coverage | all pass, branch coverage at least 90 % |
 
-**Each tree is checked in full once.** One release calls `tools/check.sh` up to five
-times for only two different trees (feature, release). After a full green run the script
-stores the tree of the working copy, the Python version and a hash of the installed packages
-in `.git/checked-trees`; for a stored tree only `privacy` and `shell` run again - the privacy
-scan also reads commit messages and tags, which change without the tree - and the script says
-that the other gates were skipped. `CHECK_FULL=1 tools/check.sh` forces a full run; CI always
-runs in full.
+**Every gate once per tree.** One release calls `tools/check.sh` several times for only two
+different trees (feature, release). Every gate that passes is noted in `.git/checked-gates`
+with the tree of the working copy, the Python version and a hash of the installed packages;
+for the same content the gate is skipped (`SKIP  <gate>  passed before for this tree`), so a
+run that stopped starts again at the first gate that has not passed. A change of the code
+gives a new tree, and every gate runs again. `privacy` and `shell` always run - the privacy
+scan also reads commit messages and tags, which change without the tree. `CHECK_FULL=1
+tools/check.sh` runs every gate; CI and `--only` never use the cache. The file stays in the
+clone's `.git` folder; it is never committed or pushed.
 
 **Parallel tests.** The gate `tests` runs pytest with pytest-xdist (`-n <workers> --dist
-loadscope`). In a terminal `check.sh` asks `N of M threads free (load L) - run the tests on N
-workers? [Y/n]` (free = threads minus the rounded load of the last minute); the pre-push hook
-and `--yes` take the free threads without asking, CI uses all threads of the runner.
-`CHECK_WORKERS=N` fixes the number, `CHECK_WORKERS=0` runs the tests one after another.
+loadscope`) on `TEST_WORKERS` workers: `free` (default, no question: threads minus the rounded
+load of the last minute, so other work on the machine keeps its share), `all`, a number (`1` =
+one after another) or `ask` (question in a terminal). CI uses all threads of the runner.
+
+**Answers given in advance.** `tools/answers.sh` (dev-conventions bundle) reads the answers of
+the questions of `tools/release.sh` and `tools/check.sh` before the run: defaults
+`RELEASE_NOW=yes MERGE_ONLY=yes PUBLISH=ask INSTALL=yes TEST_WORKERS=free`, then
+`~/.config/dev-conventions/release.conf` (all projects), then `~/.config/session-snap/release.conf`,
+then options of `release.sh` such as `--publish=no` or `--test-workers=all`. The release prints
+which answers apply at its start. Its time measurement ends with "Total (tool)", "Waiting for
+answers" and "Total": the time a question waits is never counted as the time of a step.
 
 **Bundle tests.** `tools/bundle.sha256` lists the files copied unchanged from the
 dev-conventions bundle with their SHA-256 (`sha256sum -c tools/bundle.sha256` checks them).
@@ -176,6 +185,29 @@ tools/release.sh minor -m "<release message>" --yes
 
 `--yes` answers every question with yes (release, push, install) and needs
 `-m`. `tools/release.sh --help` lists all options.
+
+### After a stop: resume or abandon
+
+Once the release is built locally and publishing is answered, `tools/release.sh` notes every
+step in `.git/release-state` (lines `KEY<TAB>VALUE`, read but never executed; never committed
+or pushed). If a step fails - a check on GitHub, the push, the release check of the tag, the
+installation - the local `main`, `develop` and tag stay and the script prints two commands:
+
+~~~bash
+tools/release.sh --resume
+~~~
+
+continues at the step that failed with the same commit, so checks that already passed on
+GitHub and the open pull request are used again and no new CI run starts. It refuses when
+`origin` or the local branches moved meanwhile.
+
+~~~bash
+tools/release.sh --abandon
+~~~
+
+gives up: before publishing it undoes the local build and deletes the helper branch on
+GitHub; after publishing it only forgets the state. While a state exists, a new run is
+refused. A check that is red because of the code: abandon, fix, start a new run.
 
 `tools/same-code.sh A B [C ...]` answers JA or NEIN for any branches, tags
 or commits: equal tree hashes mean identical files, even though the commit

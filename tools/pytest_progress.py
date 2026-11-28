@@ -16,6 +16,11 @@ After the run it lists the five slowest tests and the three slowest
 modules. Until bundle v20 the last column showed the slowest module so far,
 which read like the running one. With pytest-xdist (check.sh -n) it runs
 in the controlling process only and counts the tests the workers report.
+Since bundle v22 it also keeps the output of pytest-xdist quiet: no
+"bringing up nodes..." and worker status lines, and in the workers no
+DeprecationWarning "This process ... is multi-threaded, use of fork() may
+lead to deadlocks" - the worker itself runs threads (execnet), the program
+under test does not.
 Colours follow output.sh: never with NO_COLOR, else with FORCE_COLOR or a
 terminal. PYTEST_PROGRESS=0 switches the plugin off.
 """
@@ -84,6 +89,20 @@ class Progress:
             items: The collected tests.
         """
         self.count["total"] = len(items)
+
+    @pytest.hookimpl(tryfirst=True)
+    def pytest_sessionstart(self, session: pytest.Session) -> None:
+        """Silence the status lines of pytest-xdist; the progress bar shows the state.
+
+        Runs before pytest-xdist starts its workers (its hook is trylast).
+
+        Args:
+            session: The pytest session.
+        """
+        status = session.config.pluginmanager.get_plugin("terminaldistreporter")
+        if status is not None:
+            status.ensure_show_status = lambda: None
+            status.rewrite = lambda *args, **kwargs: None
 
     @pytest.hookimpl(optionalhook=True)
     def pytest_xdist_node_collection_finished(self, node: Any, ids: list[str]) -> None:
@@ -154,6 +173,10 @@ def pytest_configure(config: pytest.Config) -> None:
     """
     terminal = config.pluginmanager.get_plugin("terminalreporter")
     worker = hasattr(config, "workerinput")  # pytest-xdist worker: the controller draws
+    if worker:
+        # execnet runs threads in every worker; os.fork() in a test then warns
+        config.addinivalue_line(
+            "filterwarnings", "ignore:This process .* is multi-threaded, use of fork:DeprecationWarning")
     if terminal is None or worker or os.environ.get("PYTEST_PROGRESS") == "0":
         return
     config.pluginmanager.register(Progress(terminal), "pytest-progress-bar")
