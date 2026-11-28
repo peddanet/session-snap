@@ -109,8 +109,8 @@ class Base(unittest.TestCase):
         (apps / "fakeviewer.desktop").write_text(
             "[Desktop Entry]\nType=Application\nName=Fake Viewer\n"
             f'Exec={b}/fakeviewer -c "{ONE}" %U\nMimeType=image/png;image/gif;\n')
-        cls.film = cls.media / ("Film mit Leerzeichen und einem sehr langen Namen, "
-                                "der umbrochen werden muss.mkv")
+        cls.film = cls.media / ("Film with spaces and a very long name "
+                                "that has to be wrapped.mkv")
         cls.png = cls.media / "a.png"
         cls.gif = cls.media / "b.gif"
         for f in (cls.film, cls.png, cls.gif):
@@ -382,9 +382,9 @@ class T1_Unit(Base):
         name = os.fsdecode(raw)
         e = {"category": "image", "program": "eog", "cmd": ["/eog", name], "files": [name],
              "pid": 1, "start": 1, "cwd": "", "flatpak": ""}
-        data = ss.load_snapshot(ss.save_snapshot([e], "Größe"))
+        data = ss.load_snapshot(ss.save_snapshot([e], "Size"))
         self.assertEqual(data["entries"][0]["files"][0], name)
-        self.assertEqual(data["label"], "Größe")
+        self.assertEqual(data["label"], "Size")
         self.assertTrue(os.path.exists(data["entries"][0]["files"][0]))
         os.remove(raw)
 
@@ -403,24 +403,24 @@ class T1_Unit(Base):
             self.assertEqual(ss.load_config()["delay"], 0.4)
 
     def test_57_restore_menu_counts(self):
-        """restore menu: 'n von m' per category plus how many are already running;
+        """restore menu: 'n of m' per category plus how many are already running;
         kill menu (no total): plain count"""
-        self.assertEqual(ss.scope_count(0, 16), "(0 von 16 – 16 laufen bereits)")
-        self.assertEqual(ss.scope_count(3, 3), "(3 von 3)")
-        self.assertEqual(ss.scope_count(0, 0), "(0 von 0)")
+        self.assertEqual(ss.scope_count(0, 16), "(0 of 16 – 16 running already)")
+        self.assertEqual(ss.scope_count(3, 3), "(3 of 3)")
+        self.assertEqual(ss.scope_count(0, 0), "(0 of 0)")
         self.assertEqual(ss.scope_count(4, None), "(4)")
         total = [{"category": "image"}] * 9 + [{"category": "browser"}] * 3
         pending = [{"category": "image"}] * 2
         seen = {}
         with mock.patch.object(ss, "menu", lambda t, opts, info: seen.setdefault("o", opts)
                                and None):
-            ss.choose_scope("W", "starten", pending, [], total=total)
-        self.assertEqual(seen["o"][0], "Alle starten (2 von 12 – 10 laufen bereits)")
-        self.assertIn("Nur Bilder (2 von 9 – 7 laufen bereits)", seen["o"])
-        self.assertIn("Nur Videos (0 von 0)", seen["o"])
+            ss.choose_scope("W", "Start", pending, [], total=total)
+        self.assertEqual(seen["o"][0], "Start all (2 of 12 – 10 running already)")
+        self.assertIn("Only images (2 of 9 – 7 running already)", seen["o"])
+        self.assertIn("Only videos (0 of 0)", seen["o"])
         with mock.patch.object(ss, "menu", lambda t, opts, info: seen.update(k=opts)):
-            ss.choose_scope("B", "beenden", pending, [])
-        self.assertEqual(seen["k"][0], "Alle beenden (2)")
+            ss.choose_scope("B", "Terminate", pending, [])
+        self.assertEqual(seen["k"][0], "Terminate all (2)")
 
     def test_58_eog_fullscreen_option(self):
         """images in 'fullscreen': eog is started with its own --fullscreen; videos are not
@@ -448,7 +448,7 @@ class T1_Unit(Base):
         self.assertEqual(out[0]["cmd"], cv["cmd"])                 # no option: path only
 
     def test_59_overlay_notification_and_cancel(self):
-        """busy overlay: Notify with button 'Abbrechen' (critical, never expires), text
+        """busy overlay: Notify with button 'Cancel' (critical, never expires), text
         updates replace the same notification, close removes it; the button interrupts
         session-snap like Ctrl+C. Without gdbus / session bus: silently nothing."""
         fake = self.tmp / "fakebin"
@@ -470,21 +470,21 @@ class T1_Unit(Base):
                "DBUS_SESSION_BUS_ADDRESS": "unix:path=/nonexistent"}
         with mock.patch.dict(os.environ, env), contextlib.redirect_stdout(io.StringIO()):
             with ss.Overlay("Test", "notify") as ov:
-                ss.busy("Schritt 1")
-                ss.busy("Schritt 2", 3, 7)
+                ss.busy("Step 1")
+                ss.busy("Step 2", 3, 7)
             self.assertIsNone(ss.Overlay.current)
             log = calls.read_text()
             self.assertEqual(log.count("Notifications.Notify"), 2)
             self.assertIn("session-snap 0 ", log)            # first: new notification
             self.assertIn("session-snap 7 ", log)            # update replaces id 7
-            self.assertIn('["cancel", "Abbrechen"]', log)
+            self.assertIn('["cancel", "Cancel"]', log)
             self.assertIn("<byte 2>", log)
             self.assertIn("CloseNotification 7", log)
             del ov
             with mock.patch.dict(os.environ, {"FAKE_CANCEL": "1"}):
                 with self.assertRaises(KeyboardInterrupt):
                     with ss.Overlay("Test", "notify") as ov:
-                        ss.busy("lange Arbeit")
+                        ss.busy("long work")
                         time.sleep(5)
                 self.assertTrue(ov.cancelled)
         with mock.patch.dict(os.environ, {"SESSION_SNAP_OVERLAY": "1",
@@ -508,42 +508,42 @@ class T1_Unit(Base):
             "print('ready', flush=True)\n"
             "for line in sys.stdin:\n"
             "    rec.write(line); rec.flush()\n"
-            "    if os.environ.get('FAKE_CANCEL') and 'lange' in line:\n"
+            "    if os.environ.get('FAKE_CANCEL') and 'long' in line:\n"
             "        print('cancel', flush=True)\n")
         env = {"SESSION_SNAP_OVERLAY": "1", "SESSION_SNAP_OVERLAY_PYTHON": sys.executable,
                "WAYLAND_DISPLAY": "wayland-test", "DBUS_SESSION_BUS_ADDRESS": ""}
         with mock.patch.dict(os.environ, env), mock.patch.object(ss, "OVERLAY_HELPER", helper), \
                 contextlib.redirect_stdout(io.StringIO()) as out:
             with ss.Overlay("Test", "corner") as ov:
-                ss.busy("Starte 3 Programm(e) …", 0, 3)
-                ss.busy("Starte 3 Programm(e) …", 1, 3)
+                ss.busy("Starting 3 program(s) …", 0, 3)
+                ss.busy("Starting 3 program(s) …", 1, 3)
                 ss.overlay_keyboard(False)
                 ss.overlay_keyboard(True)
             self.assertIsNone(ov.helper)
             lines = rec.read_text().splitlines()
             self.assertEqual(lines[0], "style corner")
             msgs = [json.loads(x) for x in lines[1:]]
-            self.assertEqual(msgs[0], {"title": "Test", "text": "Starte 3 Programm(e) …",
+            self.assertEqual(msgs[0], {"title": "Test", "text": "Starting 3 program(s) …",
                                        "done": 0, "total": 3})
             self.assertEqual(msgs[1]["done"], 1)
             self.assertEqual(msgs[2:], [{"keyboard": False}, {"keyboard": True}])
-            self.assertEqual(out.getvalue().count("Starte 3"), 1)   # terminal: once
+            self.assertEqual(out.getvalue().count("Starting 3"), 1)   # terminal: once
             rec.unlink()
             with mock.patch.dict(os.environ, {"FAKE_CANCEL": "1"}):
                 with self.assertRaises(KeyboardInterrupt):
                     with ss.Overlay("Test", True) as ov:
-                        ss.busy("lange Arbeit")
+                        ss.busy("long work")
                         time.sleep(5)
                 self.assertTrue(ov.cancelled)
             self.assertIn("style fullscreen", rec.read_text())
             with mock.patch.dict(os.environ, {"FAKE_UNAVAILABLE": "1"}):
                 with ss.Overlay("Test", "fullscreen") as ov:
-                    ss.busy("Schritt")              # no gdbus/bus: notification off too
+                    ss.busy("Step")              # no gdbus/bus: notification off too
                 self.assertEqual(ov.style, "notify")
                 self.assertFalse(ov.enabled)
             with mock.patch.dict(os.environ, {"SESSION_SNAP_OVERLAY_PYTHON": "/nonexistent"}):
                 ov = ss.Overlay("Test", "fullscreen")
-                ov.show("Schritt")
+                ov.show("Step")
                 self.assertEqual(ov.style, "notify")
                 ov.close()
         with mock.patch.dict(os.environ, {"WAYLAND_DISPLAY": "", "SESSION_SNAP_OVERLAY": "1"}):
@@ -554,7 +554,7 @@ class T1_Unit(Base):
         with mock.patch.dict(os.environ, {"SESSION_SNAP_OVERLAY": "0"}):
             self.assertFalse(ss.Overlay("x", "fullscreen").enabled)
         self.assertFalse(ss.Overlay("x", False).enabled)
-        for value, style in (("yes", "fullscreen"), ("ja", "fullscreen"), ("no", "off"),
+        for value, style in (("yes", "fullscreen"), ("true", "fullscreen"), ("no", "off"),
                              ("off", "off"), ("Corner", "corner"), ("notify", "notify"),
                              ("0", "off")):
             self.assertEqual(ss.parse_overlay(value), style, value)
@@ -605,42 +605,63 @@ class T1_Unit(Base):
             self.assertIn("Icon=session-snap", text)
             self.assertEqual(icon.read_text(), ss.ICON_FILE.read_text())
             self.assertTrue(icon.read_text().startswith("<svg"))
-            self.assertEqual(out.getvalue().count("angelegt"), 2)
+            self.assertEqual(out.getvalue().count("created"), 2)
             with contextlib.redirect_stdout(io.StringIO()) as out:
                 ss.cmd_desktop_entry()
-            self.assertEqual(out.getvalue().count("unveraendert"), 2)
+            self.assertEqual(out.getvalue().count("unchanged"), 2)
             with contextlib.redirect_stdout(io.StringIO()) as out:
                 ss.main(["desktop-entry", "--remove"])
                 ss.cmd_desktop_entry(remove=True)
             self.assertFalse(entry.exists() or icon.exists())
-            self.assertEqual(out.getvalue().count("entfernt"), 2)
+            self.assertEqual(out.getvalue().count("removed"), 2)
         ss.init_paths()
 
     def test_63_manage_snapshots(self):
         """rename keeps the file name and sets the label; archive hides a snapshot from the
-        lists (restore/kill), bringing it back shows it again; delete only after 'ja';
+        lists (restore/kill), bringing it back shows it again; delete only after 'yes';
         the interactive menu drives the same functions"""
-        a = ss.save_snapshot([], "alt")
+        a = ss.save_snapshot([], "old")
         time.sleep(1.1)
-        b = ss.save_snapshot([], "neu")
-        ss.rename_snapshot(a, "Feierabend Freitag")
-        self.assertEqual(ss.load_snapshot(a)["label"], "Feierabend Freitag")
-        self.assertIn("«Feierabend Freitag»", ss.snapshot_title(a))
+        b = ss.save_snapshot([], "new")
+        ss.rename_snapshot(a, "Friday evening")
+        self.assertEqual(ss.load_snapshot(a)["label"], "Friday evening")
+        self.assertIn("«Friday evening»", ss.snapshot_title(a))
         arch = ss.move_snapshot(a, True)
         self.assertEqual(ss.list_snapshots(), [b])
         self.assertEqual(ss.list_archived(), [arch])
         back = ss.move_snapshot(arch, False)
         self.assertEqual(back, a)
         self.assertEqual(ss.list_archived(), [])
-        # interactive: choose b (index 0), "Loeschen" (2): first refused, then confirmed
+        # interactive: choose b (index 0), "Delete" (2): first refused, then confirmed
         picks = iter([0, 2, 0, 2, None])
         answers = iter([False, True])
         with mock.patch.object(ss, "menu", lambda *x, **k: next(picks)), \
                 contextlib.redirect_stdout(io.StringIO()) as out:
             ss.cmd_manage(ask=lambda q: next(answers))
-        self.assertIn("Geloescht", out.getvalue())
+        self.assertIn("Deleted", out.getvalue())
         self.assertEqual(ss.list_snapshots(), [a])
         ss.delete_snapshot(a)
+
+    def test_63b_archive_folder_of_older_releases(self):
+        """the archive folder 'archiv' of releases up to 2.2.2 becomes 'archive'; when both
+        exist, files move over without overwriting one of the same name"""
+        old, new = ss.SNAP_DIR / "archiv", ss.SNAP_DIR / "archive"
+        old.mkdir(parents=True)
+        (old / "session-snap_2026-01-01_10-00-00.json").write_text("{}")
+        self.assertEqual(ss.archive_dir(), new)
+        self.assertFalse(old.exists())
+        self.assertTrue((new / "session-snap_2026-01-01_10-00-00.json").is_file())
+        old.mkdir()
+        (old / "session-snap_2026-01-01_10-00-00.json").write_text('{"x": 1}')
+        (old / "session-snap_2026-01-02_10-00-00.json").write_text("{}")
+        self.assertEqual(ss.archive_dir(), new)
+        self.assertEqual((new / "session-snap_2026-01-01_10-00-00.json").read_text(), "{}")
+        self.assertTrue((new / "session-snap_2026-01-02_10-00-00.json").is_file())
+        self.assertEqual([f.name for f in old.iterdir()], ["session-snap_2026-01-01_10-00-00.json"])
+        for f in (*old.iterdir(), *new.iterdir()):
+            f.unlink()
+        old.rmdir()
+        new.rmdir()
 
     def test_07_key_decoding(self):
         """_getkey(): ESC[B and ESC O B -> down, ESC[6~ -> PgDn, lone Esc -> 27, junk -> -1"""
@@ -731,12 +752,12 @@ class T2_Capture(Base):
     def test_13_save_cli(self):
         """save -y -l LABEL: snapshot file with label and all four entries"""
         self.start_standard_set()
-        rc, out = self.run_main("save", "-y", "-l", "Abend")
+        rc, out = self.run_main("save", "-y", "-l", "Evening")
         self.assertEqual(rc, 0)
         snap = ss.load_snapshot(ss.list_snapshots()[0])
-        self.assertEqual(snap["label"], "Abend")
+        self.assertEqual(snap["label"], "Evening")
         self.assertEqual(len(snap["entries"]), 4)
-        self.assertIn("Gespeichert:", out)
+        self.assertIn("Saved:", out)
 
 
 class T3_Restore(Base):
@@ -753,7 +774,7 @@ class T3_Restore(Base):
         es = self._snapshot_and_stop()
         rc, out = self.run_main("restore", "-s", "latest", "--all")
         self.assertEqual(rc, 0, out)
-        self.assertIn("4 gestartet, 0 fehlgeschlagen", out)
+        self.assertIn("4 started, 0 failed", out)
         want = {ss.signature(e) for e in es}
         self.wait_for(lambda: want <= {ss.signature(e) for e in self.entries()},
                       msg="all restored")
@@ -765,7 +786,7 @@ class T3_Restore(Base):
         self.wait_for(lambda: len(self.entries()) == 4, msg="restored")
         rc, out = self.run_main("restore", "-s", "latest", "--all")
         self.assertEqual(rc, 0)
-        self.assertIn("Nichts zu starten.", out)
+        self.assertIn("Nothing to start.", out)
 
     def test_16_restore_missing_file(self):
         """restore with a deleted file: reported, exit code 1, the others still start"""
@@ -777,8 +798,8 @@ class T3_Restore(Base):
         finally:
             moved.rename(self.gif)
         self.assertEqual(rc, 1)
-        self.assertIn("Datei fehlt", out)
-        self.assertIn("3 gestartet, 1 fehlgeschlagen", out)
+        self.assertIn("file missing", out)
+        self.assertIn("3 started, 1 failed", out)
 
     def test_27_detached_launch(self):
         """launch: program runs in its own session, is no child of the caller; exec errors
@@ -798,7 +819,7 @@ class T3_Restore(Base):
         good, msg = ss.launch({"category": "rest", "program": "x", "files": [],
                                "cmd": ["no-such-program-xyz"], "cwd": ""})
         self.assertFalse(good)
-        self.assertIn("Programm nicht gefunden", msg)
+        self.assertIn("program not found", msg)
 
     def test_17_restore_dry_run(self):
         """restore --dry-run: commands listed, nothing started"""
@@ -810,9 +831,9 @@ class T3_Restore(Base):
         self.assertEqual(self._dummy_pids(), [])
 
     def test_18_checklist_via_pty(self):
-        """interactive restore, 'Auswahl treffen' (same tree as kill): n = all off, Down to
+        """interactive restore, 'Choose' (same tree as kill): n = all off, Down to
         Videos (ESC[B), Right unfolds (long path shown completely), Down x2 (ESC O B, ESC[B)
-        to Bilder, Right, Down to a.png, Space, Enter -> only a.png is started"""
+        to Images, Right, Down to a.png, Space, Enter -> only a.png is started"""
         self._snapshot_and_stop()
         # curses takes LINES/COLUMNS from the environment before the terminal size;
         # pytest-xdist workers may carry them (COLUMNS=80): the pty size must count
@@ -844,7 +865,7 @@ class T3_Restore(Base):
             return re.sub(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b[()][A-Z0-9]|\x1b[=>]", "",
                           data.decode("utf-8", "replace"))
 
-        self.assertIn("Auswahl treffen", read(3))
+        self.assertIn("Choose … (checklist)", read(3))
         screen = ""
         for key in (b"2", b"n", b"\x1b[B", b"\x1b[C", b"\x1bOB", b"\x1b[B", b"\x1b[C",
                     b"\x1b[B", b" ", b"\r"):
@@ -852,10 +873,10 @@ class T3_Restore(Base):
             screen += read(0.6)
         screen += read(2)
         screen += self.wait_child(pid, fd)
-        self.assertIn("werden muss.mkv", screen)  # long path shown completely
+        self.assertIn("to be wrapped.mkv", screen)  # long path shown completely
         for word in str(self.film).split():      # no word cut at the right edge
             self.assertIn(word, screen)
-        self.assertIn("Ergebnis: 1 gestartet", screen)
+        self.assertIn("Result: 1 started", screen)
         self.assertIn(str(self.png), screen)
         self.wait_for(lambda: [e["files"] for e in self.entries()] == [[str(self.png)]],
                       msg="only a.png restored")
@@ -872,7 +893,7 @@ class T4_Kill(Base):
         self._snapshot(self.start_standard_set())
         rc, out = self.run_main("kill", "-s", "latest", "--all")
         self.assertEqual(rc, 0, out)
-        self.assertIn("3 beendet, 0 laufen weiter", out)  # 4 entries = 3 processes
+        self.assertIn("3 ended, 0 still running", out)  # 4 entries = 3 processes
         self.wait_for(lambda: not self._dummy_pids(), msg="all ended")
 
     def test_20_kill_dry_run(self):
@@ -894,7 +915,7 @@ class T4_Kill(Base):
         self._snapshot(self.entries())
         rc, out = self.run_main("kill", "-s", "latest", "--all", "--timeout", "0.5")
         self.assertEqual(rc, 1)
-        self.assertIn("0 beendet, 1 laufen weiter", out)
+        self.assertIn("0 ended, 1 still running", out)
         self.assertEqual(len(self._dummy_pids()), 1)
         rc, out = self.run_main("kill", "-s", "latest", "--all", "--timeout", "0.5", "--force")
         self.assertEqual(rc, 0, out)
@@ -909,7 +930,7 @@ class T4_Kill(Base):
         with mock.patch.object(ss, "_ask_yes", lambda q: asked.append(q) or False):
             rc, out = self.run_main("kill", "-s", "latest", "--all", "--timeout", "0.5")
         self.assertEqual(rc, 0, out)
-        self.assertIn("keine ungespeicherten Daten", out)
+        self.assertIn("no unsaved data", out)
         self.assertEqual(asked, [])
         self.wait_for(lambda: not self._dummy_pids(), msg="vlc killed")
 
@@ -920,21 +941,21 @@ class T4_Kill(Base):
         vlc_pid = es[0]["pid"]
         with mock.patch.object(ss, "protected_pids", return_value={vlc_pid}):
             _rc, out = self.run_main("kill", "-s", "latest", "--all")
-        self.assertIn("Geschuetzt", out)
+        self.assertIn("Protected", out)
         self.assertIn(vlc_pid, self._dummy_pids())
 
     def test_23_pid_reuse_guard(self):
         """PID identity: a wrong start time means 'already ended' - no signal is sent"""
         es = self.start_standard_set()
         t = dict(es[0], start=es[0]["start"] + 12345)
-        self.assertEqual(ss._signal(t, signal.SIGTERM), "bereits beendet")
+        self.assertEqual(ss._signal(t, signal.SIGTERM), "already ended")
         time.sleep(0.2)
         self.assertIn(es[0]["pid"], self._dummy_pids())
 
     def test_24_save_then_kill(self):
         """save --kill -y: snapshot written, then the saved programs are terminated"""
         self.start_standard_set()
-        rc, out = self.run_main("save", "-y", "--kill", "-l", "Feierabend")
+        rc, out = self.run_main("save", "-y", "--kill", "-l", "Evening")
         self.assertEqual(rc, 0, out)
         self.assertEqual(len(ss.load_snapshot(ss.list_snapshots()[0])["entries"]), 4)
         self.wait_for(lambda: not self._dummy_pids(), msg="all ended")
@@ -951,7 +972,7 @@ class T4_Kill(Base):
                       msg="cycle restored")
 
     def test_56_kill_checklist_folded_categories(self):
-        """interactive kill, 'Auswahl treffen': tree with root 'Alle Programme', categories
+        """interactive kill, 'Choose': tree with root 'All programs', categories
         folded (overview with program names), legend at the bottom; Space on the root
         deselects everything, Space on a category selects the whole category, Right
         unfolds it; Enter -> only the selected category is terminated"""
@@ -1005,26 +1026,26 @@ class T4_Kill(Base):
             return re.sub(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b[()][A-Z0-9]|\x1b[=>]", "",
                           data.decode("utf-8", "replace"))
 
-        self.assertIn("Auswahl treffen", read(30, "Auswahl treffen"))
+        self.assertIn("Choose … (checklist)", read(30, "Choose … (checklist)"))
         os.write(fd, b"2")
-        folded = read(30, "Kurztasten:")                     # the legend is drawn last
-        self.assertIn("Alle Programme (4/4 gewaehlt)", folded)   # images count one by one
-        self.assertIn("Videos (1/1 gewaehlt)", folded)
-        self.assertIn("Bilder (2/2 gewaehlt)", folded)          # 2 images, 1 eog process
-        self.assertIn("Kurztasten:", folded)                # legend line 2
+        folded = read(30, "Shortcuts:")                     # the legend is drawn last
+        self.assertIn("All programs (4/4 selected)", folded)   # images count one by one
+        self.assertIn("Videos (1/1 selected)", folded)
+        self.assertIn("Images (2/2 selected)", folded)          # 2 images, 1 eog process
+        self.assertIn("Shortcuts:", folded)                # legend line 2
         self.assertNotIn("a.png", folded)                   # folded: no file lines yet
         # (curses redraws only changed characters afterwards: outcome is checked instead)
         for key in (b" ",            # root: all off
-                    b"\x1b[B", b"\x1b[B",                   # down to header Bilder
-                    b" ",            # whole category Bilder on
-                    b"\x1b[C"):      # unfold Bilder
+                    b"\x1b[B", b"\x1b[B",                   # down to header Images
+                    b" ",            # whole category Images on
+                    b"\x1b[C"):      # unfold Images
             os.write(fd, key)
             screen = read(30, "a.png") if key == b"\x1b[C" else read(0.5)
         self.assertIn("a.png", screen)
         os.write(fd, b"\r")
         screen = read(6)
         screen += self.wait_child(pid, fd)
-        self.assertIn("1 beendet", screen)
+        self.assertIn("1 ended", screen)
         self.wait_for(lambda: sorted(self._dummy_pids()) == keep, msg="only eog ended")
 
 
@@ -1063,14 +1084,14 @@ class T6_Browser_Programs(Base):
         self.spawn("chrome", ONE, "--profile-directory=Default", "--app-id=abc123")
         self.wait_for(lambda: len(self.entries()) == 2, msg="chrome + app")
         old = self._dummy_pids()
-        ss.save_snapshot([e for e in self.entries() if not e.get("app")], "nur chrome")
+        ss.save_snapshot([e for e in self.entries() if not e.get("app")], "only chrome")
         rc, out = self.run_main("kill", "-s", "latest", "--all")
         self.assertEqual(rc, 0, out)
-        self.assertIn("Claude: neu gestartet", out)
+        self.assertIn("Claude: started again", out)
         self.wait_for(lambda: self._dummy_pids() and not set(self._dummy_pids()) & set(old),
                       msg="new chrome process")
         rc, out = self.run_main("kill", "-s", "latest", "--all", "--no-relaunch")
-        self.assertNotIn("neu gestartet", out)
+        self.assertNotIn("started again", out)
         self.wait_for(lambda: not self._dummy_pids(), msg="all ended")
 
     def test_60_app_window_found_through_window_list(self):
@@ -1078,7 +1099,7 @@ class T6_Browser_Programs(Base):
         is found through its window 'chrome-<id>-Default'; kill starts it again"""
         self.spawn("chrome", ONE, "--profile-directory=Default")
         self.wait_for(lambda: len(self.entries()) == 1, msg="chrome")
-        wins = [("chrome-abc123-Default", "Claude"), ("google-chrome", "Neuer Tab")]
+        wins = [("chrome-abc123-Default", "Claude"), ("google-chrome", "New Tab")]
         # only the dummies: a real Chrome of the desktop would otherwise host the app window
         with mock.patch.object(ss, "list_windows", return_value=wins), \
                 mock.patch.object(ss, "scan_processes", self.only_dummies):
@@ -1086,10 +1107,10 @@ class T6_Browser_Programs(Base):
             self.assertEqual(sorted(e["program"] for e in es), ["Claude", "chrome"])
             app = next(e for e in es if e.get("app"))
             self.assertIn("--app-id=abc123", app["cmd"])
-            ss.save_snapshot([e for e in es if not e.get("app")], "nur chrome")
+            ss.save_snapshot([e for e in es if not e.get("app")], "only chrome")
             rc, out = self.run_main("kill", "-s", "latest", "--all")
         self.assertEqual(rc, 0, out)
-        self.assertIn("Claude: neu gestartet", out)
+        self.assertIn("Claude: started again", out)
         self.wait_for(lambda: len(self._dummy_pids()) == 1, msg="relaunched app")
 
     def test_61_window_names_for_order(self):
@@ -1134,10 +1155,10 @@ class T6_Browser_Programs(Base):
         self.assertNotEqual(ss.signature(plain), ss.signature(other))
         self.spawn("chrome", ONE, "--profile-directory=Default", "--app-id=abc123")
         self.wait_for(lambda: len(self.entries()) == 2, msg="chrome + app")
-        ss.save_snapshot([plain], "chrome ohne Optionen")
+        ss.save_snapshot([plain], "chrome without options")
         rc, out = self.run_main("kill", "-s", "latest", "--all", "--no-relaunch")
         self.assertEqual(rc, 0, out)
-        self.assertIn("1 beendet", out)
+        self.assertIn("1 ended", out)
         self.wait_for(lambda: not self._dummy_pids(), msg="chrome ended")
 
     def test_65_chrome_session_restore(self):
@@ -1167,14 +1188,14 @@ class T6_Browser_Programs(Base):
                "cmd": [str(self.bin / "chrome"), "--app-id=abc123"], "cwd": ""}
         started = []
         with mock.patch.object(ss, "launch", lambda e, ref=False: started.append(e["program"])
-                               or (True, "gestartet")), \
+                               or (True, "started")), \
                 mock.patch.object(ss, "list_windows",
                                   return_value=[("chrome-abc123-Default", "Claude")]), \
                 mock.patch.object(ss, "session_look_env", return_value=None), \
                 contextlib.redirect_stdout(io.StringIO()) as out:
             ss.run_launches([res[0], app], 0)
         self.assertEqual(started, ["chrome"])
-        self.assertIn("von der Browser-Sitzung bereits geoeffnet", out.getvalue())
+        self.assertIn("already opened by the ", out.getvalue())
 
     def test_66_firefox_session_restore(self):
         """the profile of a running Firefox is found through its open .parentlock; while it
@@ -1187,7 +1208,7 @@ class T6_Browser_Programs(Base):
                                        f'user_pref("{ss.RESUME_PREF}", false);\n')
         p = self.spawn("firefox", HOLD_F, hold=prof / ".parentlock")
         self.wait_for(lambda: ss.firefox_profile_dir(p.pid) == str(prof), msg="lock open")
-        self.assertIn("laeuft", ss.firefox_set_resume(str(prof)))
+        self.assertIn("running", ss.firefox_set_resume(str(prof)))
         self._kill_all_dummies()
         self.assertEqual(ss.firefox_set_resume(str(prof)), "")
         text = (prof / "prefs.js").read_text()
@@ -1200,7 +1221,7 @@ class T6_Browser_Programs(Base):
              "browser_profiles": [{"dir": str(prof), "name": "default"}]}
         with contextlib.redirect_stdout(io.StringIO()) as out:
             ss.prepare_browser_sessions([e])
-        self.assertIn("Firefox-Sitzung default: wird wiederhergestellt", out.getvalue())
+        self.assertIn("Firefox session default: is restored", out.getvalue())
 
     def test_31_programs_cli(self):
         """programs: lists installed handlers per type, saves and resets the choice"""
@@ -1224,12 +1245,12 @@ class T6_Browser_Programs(Base):
         rc, out = self.run_main("restore", "-s", "latest", "--all", "--video",
                                 "fakeplayer.desktop", "--image", "fakeviewer.desktop")
         self.assertEqual(rc, 0, out)
-        self.assertIn("[mit fakeplayer.desktop]", out)
-        self.assertIn("[mit fakeviewer.desktop]", out)
+        self.assertIn("[with fakeplayer.desktop]", out)
+        self.assertIn("[with fakeviewer.desktop]", out)
         self.wait_for(lambda: {e["program"] for e in self.entries()}
                       == {"fakeplayer", "fakeviewer", "fakeapp"}, msg="other programs")
         rc, out = self.run_main("restore", "-s", "latest", "--all")
-        self.assertIn("Nichts zu starten.", out)
+        self.assertIn("Nothing to start.", out)
 
     def test_33_saved_program_and_unknown_program(self):
         """saved choice in programs.ini is used; an unknown desktop ID falls back to the
@@ -1342,8 +1363,8 @@ class T7_Exact_Program(Base):
             os.environ["XDG_DATA_DIRS"] = old
             locked.chmod(0o755)
         self.assertEqual(rc, 0)
-        self.assertIn("ERFASST als Videos", out)
-        self.assertIn("NICHT erfasst: kein sichtbarer .desktop-Eintrag", out)
+        self.assertIn("RECORDED as Videos", out)
+        self.assertIn("NOT recorded: no visible .desktop entry", out)
 
 
 class FakeCosmic:
@@ -1605,9 +1626,9 @@ class T8_Maximize(unittest.TestCase):
         try:
             srv.add_window("mpv", "alt.mkv - mpv")                # existed before
             m = ss.WindowMaximizer()
-            srv.add_window("mpv", "neu.mkv - mpv")
-            srv.add_window("firefox", "Startseite")
-            srv.add_window("vlc", "neu2.mkv - VLC media player")
+            srv.add_window("mpv", "new.mkv - mpv")
+            srv.add_window("firefox", "Home page")
+            srv.add_window("vlc", "new2.mkv - VLC media player")
             res = m.run({"mpv": 1, "vlc|org.videolan.VLC": 1}, timeout=5)
         finally:
             srv.close()
@@ -1633,13 +1654,13 @@ class T8_Maximize(unittest.TestCase):
                 time.sleep(0.3)
                 srv.activate(b)
                 time.sleep(0.3)
-                srv.add_window("firefox", "Startseite")       # new, never activated
+                srv.add_window("firefox", "Home page")       # new, never activated
                 t.join()
                 self.assertFalse(ss.watcher_alive())
                 data = json.loads((store / "order.json").read_text())
                 titles = [w["title"] for w in data["windows"]]
                 self.assertEqual(titles, ["C.mkv - VLC media player", "A.mkv - mpv", "B.png",
-                                          "Startseite"])
+                                          "Home page"])
                 del c
             finally:
                 srv.close()
@@ -1660,7 +1681,7 @@ class T8_Maximize(unittest.TestCase):
              "cmd": ["eog", "/b/D.png"]}]
         wins = [("mpv", "A.mkv - mpv", False), ("eog", "B.png", True),
                 ("vlc", "C.mkv - VLC media player", False), ("eog", "D.png", False),
-                ("firefox", "Startseite", False)]
+                ("firefox", "Home page", False)]
         with mock.patch.object(ss, "watcher_alive", return_value=False):
             src = ss.assign_order(entries, wins)
         self.assertEqual(src, "creation")
@@ -1701,7 +1722,7 @@ class T8_Maximize(unittest.TestCase):
                 ss.WindowMaximizer()
         finally:
             srv.close()
-        self.assertIn("Maximieren", str(cm.exception))
+        self.assertIn("maximizing", str(cm.exception))
         with mock.patch.dict(os.environ, {"WAYLAND_DISPLAY": ""}):
             with self.assertRaises(ss.WaylandError):
                 ss.WindowMaximizer()
@@ -1720,11 +1741,11 @@ class T8_Maximize(unittest.TestCase):
         self.assertEqual(ss.window_mode(img, c["maximize"], c["fullscreen"]), ss.MODE_FULL)
         self.assertEqual(ss.window_mode(vid, c["maximize"], c["fullscreen"]), ss.MODE_MAX)
         self.assertIsNone(ss.window_mode({"category": "rest"}, c["maximize"], c["fullscreen"]))
-        self.assertEqual(ss._window_modes_info(c), "Vollbild: Bilder; maximiert: Videos")
+        self.assertEqual(ss._window_modes_info(c), "fullscreen: images; maximized: videos")
         srv = FakeCosmic(str(self.dir / "wayland-fake"), caps=(1, 2))   # no maximize cap
         try:
             m = ss.WindowMaximizer(need_maximize=False)
-            srv.add_window("eog", "Foto 1.png - Bildbetrachter")
+            srv.add_window("eog", "Photo 1.png - Image Viewer")
             res = m.run({"eog": [ss.MODE_FULL]}, timeout=5)
         finally:
             srv.close()
@@ -1737,7 +1758,7 @@ class T8_Maximize(unittest.TestCase):
             try:
                 m = ss.WindowMaximizer()
                 srv.add_window("vlc", "A.mkv - VLC media player")
-                srv.add_window("eog", "B.png - Bildbetrachter")
+                srv.add_window("eog", "B.png - Image Viewer")
                 res = m.run({"vlc": [ss.MODE_MAX], "eog": [ss.MODE_FULL]}, timeout=5)
             finally:
                 srv.close()
@@ -1774,21 +1795,21 @@ def write_xbel(data_home, items):
 class T9_Single_Instance(Base):
     """Single-instance image viewers (eog): several windows, one process, one file in argv."""
 
-    def _photos(self, n, sub="Urlaub 2026") -> list[Path]:
+    def _photos(self, n, sub="Holiday 2026") -> list[Path]:
         d = self.tmp / sub
         d.mkdir(exist_ok=True)
         out: list[Path] = []
         for i in range(1, n + 1):
-            f = d / f"Foto {i}.png"
+            f = d / f"Photo {i}.png"
             f.write_text(SLEEP)
             out.append(f)
         return out
 
     def test_42_titles_and_recent(self):
         """window title parsing; recently-used.xbel parsing (newest first, program names)"""
-        self.assertEqual(ss.title_candidates("Foto 2.png")[0], "Foto 2.png")
-        self.assertIn("Foto 2.png", ss.title_candidates("Foto 2.png - nomacs - Image Lounge"))
-        self.assertIn("Foto 2.png", ss.title_candidates("*Foto 2.png (2/5)"))
+        self.assertEqual(ss.title_candidates("Photo 2.png")[0], "Photo 2.png")
+        self.assertIn("Photo 2.png", ss.title_candidates("Photo 2.png - nomacs - Image Lounge"))
+        self.assertIn("Photo 2.png", ss.title_candidates("*Photo 2.png (2/5)"))
         self.assertIn("b.gif", ss.title_candidates("b.gif — Loupe"))
         photos = self._photos(2, "xbel")
         f1, f2 = photos[0], photos[1]
@@ -1800,12 +1821,12 @@ class T9_Single_Instance(Base):
         self.assertEqual(r[1][1], {"eog"})
 
     def test_55_title_counter_in_the_middle(self):
-        """Fehler #21: a counter '(n/m)' in the middle of the title is removed before names
+        """Defect #21: a counter '(n/m)' in the middle of the title is removed before names
         containing '/' are dropped - the file name survives"""
-        c = ss.title_candidates("Foto 2.png (2/5) - Bildbetrachter")
-        self.assertEqual(c[:2], ["Foto 2.png - Bildbetrachter", "Foto 2.png"])
-        self.assertIn("Bildbetrachter", c)
-        self.assertEqual(ss.title_candidates("Bild [3/12] — Loupe")[1], "Bild")
+        c = ss.title_candidates("Photo 2.png (2/5) - Image Viewer")
+        self.assertEqual(c[:2], ["Photo 2.png - Image Viewer", "Photo 2.png"])
+        self.assertIn("Image Viewer", c)
+        self.assertEqual(ss.title_candidates("Image [3/12] — Loupe")[1], "Image")
 
     def test_43_merge_window_files(self):
         """add_window_files: one entry per window; closed window drops its file; two
@@ -1814,18 +1835,18 @@ class T9_Single_Instance(Base):
         d = str(f[0].parent)
         base = {"category": "image", "program": "eog", "pid": 4711, "start": 1, "cwd": "/",
                 "files": [str(f[0])], "cmd": ["/usr/bin/eog", str(f[0])], "flatpak": None}
-        win = [("eog", p.name) for p in f] + [("firefox", "Foto 9.png")]
+        win = [("eog", p.name) for p in f] + [("firefox", "Photo 9.png")]
         with mock.patch.object(ss, "inotify_dirs", return_value={ss._dir_key(d)}):
             out = ss.add_window_files([dict(base)], win)
             self.assertEqual([e["files"] for e in out], [[str(p)] for p in f])
             self.assertEqual(out[3]["cmd"], ["/usr/bin/eog", str(f[3])])
-            self.assertIn("Fenstertitel", out[3]["found_via"])
-            # window of Foto 1 closed with Ctrl+W, process still runs with Foto 1 in argv
+            self.assertIn("window title", out[3]["found_via"])
+            # window of Photo 1 closed with Ctrl+W, process still runs with Photo 1 in argv
             out = ss.add_window_files([dict(base)], [("eog", f[1].name), ("eog", f[2].name)])
             self.assertEqual([e["files"] for e in out], [[str(f[1])], [str(f[2])]])
         # unresolvable title -> recorded entry is kept
         with mock.patch.object(ss, "inotify_dirs", return_value=set()):
-            out = ss.add_window_files([dict(base)], [("eog", "Bildbetrachter")])
+            out = ss.add_window_files([dict(base)], [("eog", "Image Viewer")])
             self.assertEqual([e["files"] for e in out], [[str(f[0])]])
         # multi-process viewer: each process keeps exactly its own file
         a = dict(base, program="nomacs", pid=1, cmd=["/usr/bin/nomacs", str(f[0])])
@@ -1859,16 +1880,16 @@ class T9_Single_Instance(Base):
                 self.wait_for(lambda: ss.inotify_dirs(p.pid), msg="inotify watch")
                 for x in f:
                     srv.add_window("org.gnome.eog", x.name)
-                srv.add_window("org.gnome.Nautilus", "Urlaub 2026")
+                srv.add_window("org.gnome.Nautilus", "Holiday 2026")
                 es = [e for e in self.entries() if e["category"] == "image"]
                 self.assertEqual([e["files"] for e in es], [[str(x)] for x in f])
                 self.assertEqual({e["pid"] for e in es}, {p.pid})
                 ss.save_snapshot(es, "eog")
                 _rc, out = self.run_main("show", "latest")
-                self.assertEqual(out.count("Gefunden ueber: Fenstertitel"), 4)
+                self.assertEqual(out.count("Found via: window title"), 4)
                 self._kill_all_dummies()
                 _rc, out = self.run_main("restore", "-s", "latest", "--all", "--dry-run")
-                self.assertEqual(len(re.findall(r"Foto \d\.png", out)), 5, out)
+                self.assertEqual(len(re.findall(r"Photo \d\.png", out)), 5, out)
         finally:
             srv.close()
 
@@ -1892,7 +1913,7 @@ class T9_Single_Instance(Base):
         self._kill_all_dummies()
         with mock.patch.dict(os.environ, {"GTK_THEME": "Adwaita", "QT_STYLE_OVERRIDE": "fusion"}):
             rc, out = self.run_main("show", "latest")
-            self.assertIn("weicht vom Terminal ab: GTK_THEME, LANG, QT_STYLE_OVERRIDE", out)
+            self.assertIn("differs from the terminal: GTK_THEME, LANG, QT_STYLE_OVERRIDE", out)
             rc, out = self.run_main("restore", "-s", "latest", "--all", "--no-maximize")
         self.assertEqual(rc, 0, out)
         self.wait_for(self._dummy_pids, msg="restored eog")
@@ -1922,12 +1943,12 @@ class T9_Single_Instance(Base):
         ss.save_snapshot([e], "hell")
         with mock.patch.dict(os.environ, {"GTK_THEME": "Adwaita"}):
             _rc, out = self.run_main("restore", "-s", "latest", "--all", "--no-maximize")
-        self.assertIn("wie die Desktop-Sitzung: ssnap-panel", out)
+        self.assertIn("as in the desktop session: ssnap-panel", out)
         self.wait_for(lambda: [p for p in self._dummy_pids() if p != panel.pid], msg="eog")
         new = [p for p in self._dummy_pids() if p != panel.pid][0]
         self.assertEqual(ss._read_environ(new).get("GTK_THEME"), "Adwaita:dark")
         _rc, out = self.run_main("diagnose")
-        self.assertIn("Desktop-Sitzung (Vorlage fuer Darstellung): ssnap-panel", out)
+        self.assertIn("Desktop session (template for the look): ssnap-panel", out)
 
     def test_45_vlc_default_options(self):
         """VLC gets its own window per file (--no-one-instance-when-started-from-file) and
@@ -2037,8 +2058,8 @@ class T10_Layout_Update(unittest.TestCase):
         self.assertTrue((ss.DATA_DIR / "docs" / "session-snap-documentation.md").is_file())
         logs = sorted(p.name for p in ss.LOG_DIR.iterdir())
         self.assertEqual(len(logs), 2, logs)                    # different: both kept
-        self.assertTrue(any("identisch" in d for d in done), done)
-        self.assertTrue(any("leer - entfernt" in d for d in done), done)
+        self.assertTrue(any("identical" in d for d in done), done)
+        self.assertTrue(any("empty - removed" in d for d in done), done)
         self.assertEqual(ss.migrate_layout(), [])               # idempotent
 
     def test_28_migrate_keeps_foreign_files_visible(self):
@@ -2048,7 +2069,7 @@ class T10_Layout_Update(unittest.TestCase):
         self.use_home()
         done = ss.migrate_layout()
         self.assertTrue(old.exists())
-        self.assertTrue(any("nicht leer - bleibt" in d for d in done), done)
+        self.assertTrue(any("not empty - stays" in d for d in done), done)
 
     def test_29_first_start_moves_and_reports(self):
         """the first command of 2.0.0 moves the old data and reports it; the PATH block of
@@ -2057,12 +2078,12 @@ class T10_Layout_Update(unittest.TestCase):
         (self.home / ".profile").write_text(f"x\n{ss.OLD_PATH_BLOCK}\ny\n")
         rc, out = self.run_prog("list")
         self.assertEqual(rc, 0, out)
-        self.assertIn("Umzug in die XDG-Ablage", out)
+        self.assertIn("Move into the XDG folders", out)
         self.assertIn("session-snap_2026-11-01_10-00-00.json", out)
-        self.assertIn("enthaelt noch den Block", out)
+        self.assertIn("still holds the block", out)
         self.assertIn(ss.OLD_PATH_BLOCK, (self.home / ".profile").read_text())
         rc, out = self.run_prog("list")
-        self.assertNotIn("Umzug", out)
+        self.assertNotIn("Move into", out)
 
     def test_30_stop_old_watcher(self):
         """the watcher of 1.8.0 is ended before its lock file moves - only a real
@@ -2084,15 +2105,15 @@ class T10_Layout_Update(unittest.TestCase):
                     break
                 time.sleep(0.05)
             self.use_home()
-            self.assertIn("beendet", ss.stop_old_watcher(lock))
+            self.assertIn("stopped", ss.stop_old_watcher(lock))
             self.assertIsNotNone(p.wait(timeout=5))
         finally:
             p.kill()
             p.wait()
         lock.write_text(str(os.getpid()))
-        self.assertIn("kein session-snap watch", ss.stop_old_watcher(lock))
+        self.assertIn("no session-snap watch", ss.stop_old_watcher(lock))
         lock.write_text("x")
-        self.assertIn("nicht lesbar", ss.stop_old_watcher(lock))
+        self.assertIn("not readable", ss.stop_old_watcher(lock))
 
     def test_31_install_option_explains(self):
         """--install of the old versions explains install.sh"""
@@ -2149,7 +2170,7 @@ class T10_Layout_Update(unittest.TestCase):
                 Returns:
                     str | None: The version, or None for a release that does not start.
                 """
-                self.last_error = "kaputt" if self.version is None else ""
+                self.last_error = "broken" if self.version is None else ""
                 return self.version
 
             def execute(self):
@@ -2159,8 +2180,8 @@ class T10_Layout_Update(unittest.TestCase):
         f = Fake("9.9.9")
         ss.check_reload(f)
         self.assertFalse(f.executed)
-        for version, expect, executed in ((ss.VERSION, "laeuft bereits", False),
-                                          (None, "startet nicht (kaputt)", False),
+        for version, expect, executed in ((ss.VERSION, "is running already", False),
+                                          (None, "does not start (broken)", False),
                                           ("9.9.9", "accepted", True)):
             req.write_text("1\n")
             f = Fake(version)
@@ -2173,10 +2194,10 @@ class T10_Layout_Update(unittest.TestCase):
             """execute() fails like a missing interpreter."""
 
             def execute(self):
-                raise OSError("weg")
+                raise OSError("gone")
         req.write_text("1\n")
         ss.check_reload(Broken("9.9.9"))
-        self.assertIn("Start fehlgeschlagen", ans.read_text())
+        self.assertIn("start failed", ans.read_text())
         self.assertEqual(ss.WatchRestart([], "").command()[-2:], ["session_snap", "watch"])
 
     def test_34_cmd_reload(self):
@@ -2185,7 +2206,7 @@ class T10_Layout_Update(unittest.TestCase):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             self.assertEqual(ss.cmd_reload(timeout=0.2), 0)
-        self.assertIn("nichts neu zu laden", out.getvalue())
+        self.assertIn("nothing to reload", out.getvalue())
         with mock.patch.object(ss, "watcher_alive", return_value=True):
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(ss.cmd_reload(timeout=0.2), 1)
@@ -2207,15 +2228,15 @@ class T10_Layout_Update(unittest.TestCase):
             self.assertIn("accepted", out.getvalue())
 
     def test_54_watch_not_started_without_session(self):
-        """Fehler #20: without a graphical session watch --start says that the watcher was
-        NOT started (and why) instead of claiming 'gestartet'"""
+        """Defect #20: without a graphical session watch --start says that the watcher was
+        NOT started (and why) instead of claiming 'started'"""
         bindir = self.home / ".local" / "bin"
         bindir.mkdir(parents=True)
         (bindir / "session-snap").write_text("#!/bin/sh\n")
         rc, out = self.run_prog("watch", "--start")
         self.assertEqual(rc, 0, out)
-        self.assertIn("NICHT gestartet - keine grafische Sitzung", out)
-        self.assertNotIn("session-snap watch: gestartet", out)
+        self.assertIn("NOT started - no graphical session", out)
+        self.assertNotIn("session-snap watch: started", out)
 
 
 def _e(cat, program, pid, files=(), cmd=None):
@@ -2256,11 +2277,11 @@ class T11_Kill_Live(unittest.TestCase):
 
     def test_80_collateral_and_browser(self):
         """a target that holds more windows than chosen is described; a browser among the
-        targets of 'Nur Bilder' is found, but not when browsers were chosen"""
+        targets of 'Only images' is found, but not when browsers were chosen"""
         current = self.imgs + [self.chrome, self.chrome_img]
         targets, _ = ss.kill_targets(self.cfg, self.imgs[:1] + [self.chrome_img], current)
         side = ss.collateral(targets, current)
-        self.assertTrue(any("eog (PID 100) schliesst auch 2 weitere(s)" in s for s in side),
+        self.assertTrue(any("eog (PID 100) also closes 2 other(s)" in s for s in side),
                         side)
         self.assertTrue(any("chrome (PID 200)" in s for s in side), side)
         img_targets = [t for t in targets if t["category"] == ss.CAT_IMG]
@@ -2277,7 +2298,7 @@ class T11_Kill_Live(unittest.TestCase):
         for idx, expect in ((0, 0), (1, 1), (2, None), (None, None)):
             with mock.patch.object(ss, "menu", return_value=idx) as m:
                 self.assertEqual(ss._live_choice(extra, {ss.CAT_IMG}), expect)
-            self.assertIn("alle offenen Bilder", m.call_args[0][1][0])
+            self.assertIn("all open images", m.call_args[0][1][0])
 
     def run_kill(self, current: list, snap: list, menus: list, asks: list,
                  all_: bool = False, close: bool = False) -> tuple[int, str, list | None]:
@@ -2341,13 +2362,13 @@ class T11_Kill_Live(unittest.TestCase):
         return rc, out.getvalue(), got.get("t")
 
     def test_82_kill_more_open_than_snapshot(self):
-        """'Nur Bilder' with more images open than in the snapshot: [1] saves a new snapshot
+        """'Only images' with more images open than in the snapshot: [1] saves a new snapshot
         and terminates all of them, [2] only the snapshot's, [3] cancels"""
         cur = self.imgs + [_e(ss.CAT_IMG, "nomacs", 300, ["/p/x.png"])]
         rc, out, t = self.run_kill(cur, self.imgs[:1], [3, 0], [True])
         self.assertEqual(rc, 0, out)
         self.assertEqual(sorted(x["pid"] for x in t), [100, 300])
-        self.assertIn("vor dem Beenden", json.dumps(ss.load_snapshot(ss.list_snapshots()[0])))
+        self.assertIn("before terminating", json.dumps(ss.load_snapshot(ss.list_snapshots()[0])))
         rc, out, t = self.run_kill(cur, self.imgs[:1], [3, 1], [True])
         self.assertEqual([x["pid"] for x in t], [100])
         rc, out, t = self.run_kill(cur, self.imgs[:1], [3, 2], [])
@@ -2359,13 +2380,13 @@ class T11_Kill_Live(unittest.TestCase):
         cur = self.imgs + [self.chrome_img]
         snap = self.imgs + [self.chrome_img]
         rc, out, t = self.run_kill(cur, snap, [3], [False])
-        self.assertIn("Browser bleiben offen", out)
+        self.assertIn("Browsers stay open", out)
         self.assertEqual([x["pid"] for x in t], [100])
         rc, out, t = self.run_kill(cur, snap, [3], [True])
         self.assertEqual(sorted(x["pid"] for x in t), [100, 200])
         rc, out, t = self.run_kill(cur, snap[:1], [3, 1], [False])
         self.assertEqual((rc, t), (1, None))
-        self.assertIn("schliesst auch 2", out)
+        self.assertIn("also closes 2", out)
 
     def test_87_images_count_one_by_one(self):
         """an image viewer with three images is offered as three targets; a viewer whose
@@ -2396,16 +2417,16 @@ class T11_Kill_Live(unittest.TestCase):
         rc, out, t = self.run_kill(self.imgs, self.imgs[:2], [3, 1], [True], close=False)
         self.assertEqual((rc, [x["pid"] for x in t], self.closed), (0, [100], None))
         self.assertIn("cannot be closed here", out)
-        self.assertIn("schliesst auch 1 weitere(s): b2.png", out)
+        self.assertIn("also closes 1 other(s): b2.png", out)
         rc, out, t = self.run_kill(self.imgs, self.imgs[:2], [], [], all_=True, close=True)
         self.assertEqual((rc, t, len(self.closed[0]["entries"])), (0, None, 2))
 
     def test_84_no_targets_and_warning(self):
         """no running program from the snapshot: message plus the capture warning"""
-        with mock.patch.object(ss, "CAPTURE_WARNING", "ACHTUNG: test"):
+        with mock.patch.object(ss, "CAPTURE_WARNING", "WARNING: test"):
             rc, out, t = self.run_kill([], self.imgs, [], [])
         self.assertEqual((rc, t), (0, None))
-        self.assertIn("ACHTUNG: test", out)
+        self.assertIn("WARNING: test", out)
 
     def test_85_window_list_retry(self):
         """a timeout is retried with the longer limit; two timeouts give None"""
@@ -2443,12 +2464,12 @@ class T11_Kill_Live(unittest.TestCase):
                 mock.patch.object(ss, "_host_entries", return_value=self.imgs[:1]), \
                 mock.patch.object(ss, "_flatpak_entries", return_value=[]):
             ss.build_entries(self.cfg)
-            self.assertIn("unvollstaendig", ss.CAPTURE_WARNING)
+            self.assertIn("incomplete", ss.CAPTURE_WARNING)
             out = io.StringIO()
             with mock.patch.object(ss, "_ask_yes", return_value=False), \
                     contextlib.redirect_stdout(out):
                 self.assertEqual(ss.cmd_save(self.cfg, "x", True), 1)
-            self.assertIn("Nicht gespeichert", out.getvalue())
+            self.assertIn("Not saved", out.getvalue())
         with mock.patch.object(ss, "list_windows", return_value=[]), \
                 mock.patch.object(ss, "_host_entries", return_value=self.imgs[:1]), \
                 mock.patch.object(ss, "_flatpak_entries", return_value=[]):
@@ -2558,7 +2579,7 @@ class T12_Interface(unittest.TestCase):
 
     def test_90_menu_keys(self):
         """menu(): arrows, j/k, Home/End, digits, Enter, q; too small a terminal"""
-        opts = ["eins", "zwei", "drei"]
+        opts = ["one", "two", "three"]
         cases = [([K.KEY_DOWN, "j", "k", K.KEY_UP, K.KEY_END, 10], 2),
                  ([K.KEY_END, K.KEY_HOME, 13], 0), (["2"], 1), (["9", "q"], None),
                  (["g", "G", K.KEY_ENTER], 2)]
@@ -2576,7 +2597,7 @@ class T12_Interface(unittest.TestCase):
             got = ss.checklist("T", self.entries, [True] * len(self.entries),
                                running=[False, True] + [False] * 7)
         self.assertIsInstance(got, list)
-        self.assertTrue(any("mehr" in t for t in scr.text))
+        self.assertTrue(any("more" in t for t in scr.text))
         with fake_curses(FakeScreen(["q"])):
             self.assertIsNone(ss.checklist("T", self.entries, [True] * len(self.entries)))
         with fake_curses(FakeScreen(["x", "q"], size=(6, 30))):
@@ -2594,7 +2615,7 @@ class T12_Interface(unittest.TestCase):
             got = ss.checklist_folding("T", self.entries, [True] * len(self.entries),
                                        running=[True] + [False] * 8)
         self.assertIsInstance(got, list)
-        self.assertTrue(any("Alle Programme" in t for t in scr.text))
+        self.assertTrue(any("All programs" in t for t in scr.text))
         with fake_curses(FakeScreen(["q"])):
             self.assertIsNone(ss.checklist_folding("T", self.entries,
                                                    [True] * len(self.entries)))
@@ -2725,7 +2746,7 @@ class T13_Paths_And_Commands(CmdBase):
         self.assertEqual(ss.pick_snapshot(a.stem), a)
         self.assertEqual(ss.pick_snapshot(str(a)), a)
         with self.quiet():
-            self.assertIsNone(ss.pick_snapshot("nichts"))
+            self.assertIsNone(ss.pick_snapshot("nothing"))
         with mock.patch.object(ss, "menu", return_value=1):
             self.assertEqual(ss.pick_snapshot(None), a)
         with mock.patch.object(ss, "menu", return_value=None):
@@ -2746,10 +2767,10 @@ class T13_Paths_And_Commands(CmdBase):
             with mock.patch.object(ss, "reorder_windows", return_value=[0]):
                 ss._apply_order(es, 1, False)
             with mock.patch.object(ss, "reorder_windows",
-                                   side_effect=ss.WaylandError("weg")):
+                                   side_effect=ss.WaylandError("gone")):
                 ss._apply_order(es, 1, False)
-        self.assertIn("1 von 1", self.out.getvalue())
-        self.assertIn("nicht hergestellt", self.out.getvalue())
+        self.assertIn("1 of 1", self.out.getvalue())
+        self.assertIn("not restored", self.out.getvalue())
 
     def test_104_manage(self):
         """manage: rename, archive, show archive, bring back, delete, errors, back"""
@@ -2757,11 +2778,11 @@ class T13_Paths_And_Commands(CmdBase):
         seq = iter([0, 0, 0, 3, 0, 1, 0, 0, 1, 0, 0, 2, None])
         answers = iter([True])
         with mock.patch.object(ss, "menu", lambda *a, **k: next(seq, None)), self.quiet():
-            ss.cmd_manage(ask=lambda q: next(answers), read=lambda q: "neu")
-        self.assertIn("Umbenannt", self.out.getvalue())
-        self.assertIn("Archiviert", self.out.getvalue())
-        self.assertIn("Zurueckgeholt", self.out.getvalue())
-        self.assertIn("Geloescht", self.out.getvalue())
+            ss.cmd_manage(ask=lambda q: next(answers), read=lambda q: "new")
+        self.assertIn("Renamed", self.out.getvalue())
+        self.assertIn("Archived", self.out.getvalue())
+        self.assertIn("Brought back", self.out.getvalue())
+        self.assertIn("Deleted", self.out.getvalue())
         self.assertFalse(a.exists())
         b = ss.save_snapshot([], "b")
 
@@ -2770,7 +2791,7 @@ class T13_Paths_And_Commands(CmdBase):
         seq = iter([0, 0])
         with mock.patch.object(ss, "menu", lambda *a, **k: next(seq, None)), self.quiet():
             ss.cmd_manage(read=boom)
-        self.assertIn("Fehler", self.out.getvalue())
+        self.assertIn("Error", self.out.getvalue())
         self.assertTrue(b.exists())
 
     def test_105_watch_cli(self):
@@ -2778,19 +2799,19 @@ class T13_Paths_And_Commands(CmdBase):
         with self.quiet():
             self.assertEqual(ss.cmd_watch_cli(True, False, False), 0)
             self.assertEqual(ss.cmd_watch_cli(False, True, False), 0)
-        self.assertIn("lief nicht", self.out.getvalue())
-        self.assertIn("laeuft NICHT", self.out.getvalue())
+        self.assertIn("was not running", self.out.getvalue())
+        self.assertIn("NOT running", self.out.getvalue())
         ss.STATE_DIR.mkdir(parents=True, exist_ok=True)
         ss._order_file().write_text("{}")
         with mock.patch.object(ss, "watcher_alive", return_value=True), \
                 mock.patch.object(ss, "watch_pid", return_value=4711), self.quiet():
             ss.cmd_watch_cli(False, True, False)
         self.assertIn("PID 4711", self.out.getvalue())
-        self.assertIn("zuletzt geschrieben", self.out.getvalue())
+        self.assertIn("last written", self.out.getvalue())
         with mock.patch.object(ss, "install_watcher", return_value=["ok-line"]), self.quiet():
             ss.cmd_watch_cli(False, False, True)
         self.assertIn("ok-line", self.out.getvalue())
-        ss._lock_file().write_text("kaputt")
+        ss._lock_file().write_text("broken")
         self.assertIsNone(ss.watch_pid())
         child = subprocess.Popen(  # pylint: disable=consider-using-with  # killed in finally
             [sys.executable, "-c", "import time; time.sleep(30)"])
@@ -2813,7 +2834,7 @@ class T13_Paths_And_Commands(CmdBase):
         with self.quiet():
             self.assertEqual(ss.cmd_config(), 0)
             self.assertEqual(ss.cmd_config(), 0)
-        self.assertIn("existiert bereits", self.out.getvalue().lower() + "existiert bereits")
+        self.assertIn("exists already", self.out.getvalue().lower() + "exists already")
         ss.CONFIG_FILE.write_text(
             "[session-snap]\nexclude = a, b\ninclude = c\nprotect = d\ndelay = 0.5\n"
             "kill_timeout = 2\nmaximize = videos\nfullscreen = images\noverlay = no\n"
@@ -2832,7 +2853,7 @@ class T14_More_Paths(CmdBase):
     def test_110_save_branches(self):
         """save: nothing, cancelled checklist, empty choice, label asked, kill after save"""
         # build_entries is mocked: a warning left by an earlier capture in the same
-        # process would ask "Trotzdem speichern?" (order differs under pytest-xdist)
+        # process would ask "Save anyway?" (order differs under pytest-xdist)
         self.enterContext(mock.patch.object(ss, "CAPTURE_WARNING", ""))
         es = [_e(ss.CAT_IMG, "eog", 20, ["/p/a.png"]), _e(ss.CAT_REST, "gedit", 30)]
         with mock.patch.object(ss, "build_entries", return_value=[]), self.quiet():
@@ -2843,10 +2864,10 @@ class T14_More_Paths(CmdBase):
             with mock.patch.object(ss, "checklist", return_value=[]):
                 self.assertEqual(ss.cmd_save(self.cfg, None, True), 1)
             with mock.patch.object(ss, "checklist", return_value=es[:1]), \
-                    mock.patch("builtins.input", lambda *a: "Etikett"), \
+                    mock.patch("builtins.input", lambda *a: "Tag"), \
                     mock.patch.object(ss, "kill_targets", return_value=([], [])):
                 self.assertEqual(ss.cmd_save(self.cfg, None, True, kill_after=True), 0)
-            self.assertEqual(ss.load_snapshot(ss.list_snapshots()[0])["label"], "Etikett")
+            self.assertEqual(ss.load_snapshot(ss.list_snapshots()[0])["label"], "Tag")
             t = dict(es[1], entries=[es[1]], relaunch=[])
             with mock.patch.object(ss, "kill_targets", return_value=([t], [])), \
                     mock.patch.object(ss, "checklist", return_value=es), \
@@ -2857,7 +2878,7 @@ class T14_More_Paths(CmdBase):
                     mock.patch.object(ss, "checklist", return_value=es):
                 self.assertEqual(ss.cmd_save(self.cfg, "x", False, kill_after=True), 0)
             self.assertTrue(term.called)
-        self.assertIn("Nicht beendet", self.out.getvalue())
+        self.assertIn("Not terminated", self.out.getvalue())
 
     def test_111_background_browser(self):
         """end_background_browser(): no window list, windows open, background process"""
@@ -2927,12 +2948,12 @@ class T15_Restore_Paths(CmdBase):
         nothing chosen with saved order, warnings and a full dry run in saved order"""
         with self.quiet():
             self.assertEqual(ss.cmd_restore(self.cfg, "latest", False, True), 1)
-            ss.save_snapshot([], "leer")
+            ss.save_snapshot([], "empty")
             self.assertEqual(ss.cmd_restore(self.cfg, "latest", False, True), 0)
         es = [dict(_e(ss.CAT_REST, "true", 1, cmd=["true"]), order=1),
               dict(_e(ss.CAT_REST, "false", 2, cmd=["false"]), order=0)]
         time.sleep(1.1)
-        ss.save_snapshot(es, "voll", "watch")
+        ss.save_snapshot(es, "full", "watch")
         common = [mock.patch.object(ss, "running_signatures", return_value=set()),
                   mock.patch.object(sys.stdin, "isatty", return_value=True)]
         with contextlib.ExitStack() as st:
@@ -2956,12 +2977,12 @@ class T15_Restore_Paths(CmdBase):
                                                 order="saved"), 0)
             self.assertEqual([e["program"] for e in rl.call_args[0][0]], ["false", "true"])
             self.assertTrue(ao.called)
-        self.assertIn("Warnung: W1", self.out.getvalue())
-        self.assertIn("Nichts zu starten", self.out.getvalue())
+        self.assertIn("Warning: W1", self.out.getvalue())
+        self.assertIn("Nothing to start", self.out.getvalue())
 
     def test_121_window_states(self):
         """list_windows_states(): no compositor -> None"""
-        with mock.patch.object(ss, "_Wl", side_effect=ss.WaylandError("kein")):
+        with mock.patch.object(ss, "_Wl", side_effect=ss.WaylandError("none")):
             self.assertIsNone(ss.list_windows_states())
             self.assertIsNone(ss._list_windows_once(0.1))
 
@@ -2985,5 +3006,5 @@ class T15_Restore_Paths(CmdBase):
         with mock.patch.object(ss, "watcher_alive", return_value=True):
             self.assertEqual(ss.current_order(wins),
                              ([("b", "2"), ("c", "3"), ("a", "1")], "watch"))
-            ss._order_file().write_text("kaputt")
+            ss._order_file().write_text("broken")
             self.assertEqual(ss.current_order(wins), (wins, "creation"))

@@ -146,7 +146,7 @@ Table: Fields of an entry.
 | `app` | bool | present and `true` for a browser app window entry |
 | `argv` | list | original command line of the process (videos/images) |
 | `launched_from`, `launched_via` | string | desktop file ID of the launcher entry and how it was determined |
-| `found_via` | string | `Fenstertitel '…'` for images recovered from a window title (since 1.5.0) |
+| `found_via` | string | `window title '…'` for images recovered from a window title (since 1.5.0) |
 | `env` | object | appearance variables of the recorded process (since 1.5.1; used only without desktop session) |
 | `order` | int | Alt-Tab position, 0 = oldest (since 1.7.0) |
 
@@ -210,10 +210,10 @@ Written by the background process after every change, atomically. `windows` is o
 
 ```json
 {"pid": 2545, "updated": 1793220960.9,
- "windows": [{"app_id": "eog", "title": "Foto 1.png"},
+ "windows": [{"app_id": "eog", "title": "Photo 1.png"},
              {"app_id": "vlc", "title": "Clip 2.mkv - VLC media player"},
              {"app_id": "mpv", "title": "Clip 1.mkv - mpv"},
-             {"app_id": "eog", "title": "Foto 2.png"}]}
+             {"app_id": "eog", "title": "Photo 2.png"}]}
 ```
 
 ## programs.ini
@@ -291,7 +291,7 @@ sequenceDiagram
     K-->>B: PID 4711 reused
     S->>K: read /proc/4711/stat
     K-->>S: starttime 160555 (differs)
-    S-->>S: "bereits beendet", no kill()
+    S-->>S: "already ended", no kill()
 ```
 
 <a id="sec-exactalg"></a>
@@ -396,7 +396,7 @@ flowchart TD
 %% caption: Resolution of a window title to a full path
 %% width: 85%
 flowchart TD
-    T["window title<br/>'Foto 3.png - Bildbetrachter'"] --> C["candidates:<br/>'Foto 3.png', 'Bildbetrachter', …"]
+    T["window title<br/>'Photo 3.png - Image Viewer'"] --> C["candidates:<br/>'Photo 3.png', 'Image Viewer', …"]
     C --> W{{"folder watched by the process<br/>(inode + device from fdinfo)<br/>contains the name?"}}
     W -- yes --> OK["full path"]
     W -- no --> R{{"recently-used.xbel:<br/>same program, newest first"}}
@@ -436,11 +436,11 @@ flowchart TB
     end
     subgraph act["activations (oldest first)"]
         direction LR
-        a1["Foto 1"] --> a2["Clip 2"] --> a3["Clip 1"] --> a4["Foto 2"]
+        a1["Photo 1"] --> a2["Clip 2"] --> a3["Clip 1"] --> a4["Photo 2"]
     end
     subgraph after["after the restore"]
         direction LR
-        c0["Clip 3"] --> c1["Foto 1"] --> c2["Clip 2"] --> c3["Clip 1"] --> c4["Foto 2"]
+        c0["Clip 3"] --> c1["Photo 1"] --> c2["Clip 2"] --> c3["Clip 1"] --> c4["Photo 2"]
     end
     before --> act --> after
 ```
@@ -564,7 +564,7 @@ sequenceDiagram
 
 ## Termination and relaunch
 
-`terminate()` sends SIGTERM to every target (after the identity check) and polls every 100 ms until the timeout. Survivors that are players or pure image viewers (`force_safe()`: category *Videos*, or *Bilder* without an image editor such as GIMP, Krita, Inkscape or darktable) receive SIGKILL immediately, without a question (since 1.7.5). Other survivors receive SIGKILL only with `--force` or after confirmation. Finally `_relaunch_apps()` is called for all targets that have ended. Several entries of one process — for example five images in one viewer — form **one** target with one signal.
+`terminate()` sends SIGTERM to every target (after the identity check) and polls every 100 ms until the timeout. Survivors that are players or pure image viewers (`force_safe()`: category *Videos*, or *Images* without an image editor such as GIMP, Krita, Inkscape or darktable) receive SIGKILL immediately, without a question (since 1.7.5). Other survivors receive SIGKILL only with `--force` or after confirmation. Finally `_relaunch_apps()` is called for all targets that have ended. Several entries of one process — for example five images in one viewer — form **one** target with one signal.
 
 **Single image windows.** For the menus and the checklist, `split_images()` offers an image viewer process image by image, so the counts are images. After the choice, `plan_images()` groups the chosen images by process again: a viewer whose open images are all chosen is terminated as one target; a viewer that also shows images that were not chosen (or are not in the snapshot) keeps running, and `close_image_windows()` closes only the chosen windows with the request `close` (opcode 1) of `zcosmic_toplevel_manager_v1`, matching each image to its window by app id and file name in the title, and waits for the `closed` events. `window_close_available()` checks the capability `close` first; without it (no COSMIC) the viewer ends as a whole and `collateral()` names the other images. Tests T87–T89 (`FakeCosmic` answers `close` with `closed`).
 
@@ -712,12 +712,12 @@ Table: Test catalogue. Result: PASS on Python 3.11, 3.12 and 3.13 (Ubuntu 24.04.
 | T51 | background process follows activations (most recent last), writes `order.json`; liveness via lock | R31, R32 | PASS |
 | T52 | positions at save (background process and fallback); restore activates oldest first; unrelated windows untouched | R31, R32 | PASS |
 | T53 | defaults: images fullscreen, videos maximized, `fullscreen` wins; `set_fullscreen` without announced capability | R34 | PASS |
-| T54 | without graphical session `watch --start` reports "NICHT gestartet" with the reason | — (defect #20) | PASS |
+| T54 | without graphical session `watch --start` reports "NOT started" with the reason | — (defect #20) | PASS |
 | T55 | window title with a counter in the middle yields the file name | R25 (defect #21) | PASS |
 | T56 | interactive kill with the tree: root deselects all, category selected and unfolded, legend shown; only that category ends | R35 | PASS |
-| T57 | restore menu shows "n von m – x laufen bereits"; kill menu plain counts | R36 | PASS |
+| T57 | restore menu shows "n of m – x running already"; kill menu plain counts | R36 | PASS |
 | T58 | eog and nomacs get `--fullscreen` for images, the COSMIC image viewer gets no option; no duplicates | R34 | PASS |
-| T59 | overlay style `notify`: notification with button *Abbrechen*, updates replace the same notification, closed at the end; button press interrupts like Ctrl+C; without bus nothing | R38 | PASS |
+| T59 | overlay style `notify`: notification with button *Cancel*, updates replace the same notification, closed at the end; button press interrupts like Ctrl+C; without bus nothing | R38 | PASS |
 | T59b | overlay styles `fullscreen` / `corner` with a fake helper: one JSON line per step, keyboard off/on, "cancel" interrupts like Ctrl+C; helper unavailable or missing Python → notification; config and environment select the style | R38 | PASS |
 | T59c | `desktop-entry`: entry and icon below `XDG_DATA_HOME`, terminal cosmic-term / x-terminal-emulator / `Terminal=true`, unchanged files kept, `--remove` | R46 | PASS |
 | T60 | app window of a Chrome started without `--app-id` found through the window list; kill starts it again | R40 | PASS |
@@ -747,8 +747,8 @@ Table: End-to-end runs.
 | E3 | windows checked again after 3 s and 8 s | still maximized |
 | E4 | eog with 5 images (one process): save, kill, restore | 5 entries (4 via window title), 1 signal, 5 windows again, maximized |
 | E5 | 3 VLC videos as started from the file manager (`--started-from-file`) | 3 processes, MPRIS status `Paused` for each |
-| E6 | Alt-Tab order *Foto 1, Clip 2, Clip 1, Foto 2* recorded by `watch`; save, kill, restore | same order afterwards (read from `order.json` of the background process) |
-| E7 | Clip 1 already open, unrelated Clip 3 opened after it; restore | Clip 3 behind; Clip 1 between Clip 2 and Foto 2; fallback reported without background process |
+| E6 | Alt-Tab order *Photo 1, Clip 2, Clip 1, Photo 2* recorded by `watch`; save, kill, restore | same order afterwards (read from `order.json` of the background process) |
+| E7 | Clip 1 already open, unrelated Clip 3 opened after it; restore | Clip 3 behind; Clip 1 between Clip 2 and Photo 2; fallback reported without background process |
 | E8 | `--install` on a copy of the 1.5.0 installation; update to a newer version at start; `--update` list | migration as shown; backup `session-snap v1.7.0.py`; restart with the new version (test home) |
 
 These end-to-end runs were **not** repeated for 1.7.1–1.7.10; the new functions are covered by the automated tests (with simulated compositor, notification service and browsers) and by the user's reports from the target system named in the text. What these runs do **not** show: the behaviour on the real Pop!_OS desktop with GPU, its COSMIC version, tiling mode, `cosmic-panel` (appearance template), the real switcher, and the autostart at login. The appearance fix was confirmed by the user on the target system (1.6.1, 28 October 2026).
@@ -778,15 +778,15 @@ Table: Defects found and fixed, and design changes, over all versions.
 | 17 | 1.6.0 | Installation into a missing `~/scripts` failed. Found by test T48. | Target folder created. |
 | 18 | 1.6.0 | During `--install` the log was opened before the old log had been moved, which produced a second log file. | Log opened after the migration. |
 | 19 | 1.7.0 | The background process compared states periodically and lost an activation when two happened within one period. Found by test T51. | Update on every `done` event. |
-| 20 | 1.7.0 | `--install` reports "gestartet" for the background process although it was not started when no graphical session exists ([migration](user.md#sec-migration)). | Fixed in 1.7.1: `restart_watcher()` returns whether it started; the reason is printed; a running instance is left alone. Test T54. |
-| 21 | 1.5.0 | `title_candidates()` drops every candidate that contains a `/`; a title with a counter in the middle, e.g. `Foto 2.png (2/5) - Bildbetrachter`, therefore yields only `Bildbetrachter` (found while writing the Code Primer). A counter at the end (`… (2/5)`) works. | Fixed in 1.7.1: the counter is removed wherever it stands. Test T55. |
+| 20 | 1.7.0 | `--install` reports "started" for the background process although it was not started when no graphical session exists ([migration](user.md#sec-migration)). | Fixed in 1.7.1: `restart_watcher()` returns whether it started; the reason is printed; a running instance is left alone. Test T54. |
+| 21 | 1.5.0 | `title_candidates()` drops every candidate that contains a `/`; a title with a counter in the middle, e.g. `Photo 2.png (2/5) - Image Viewer`, therefore yields only `Image Viewer` (found while writing the Code Primer). A counter at the end (`… (2/5)`) works. | Fixed in 1.7.1: the counter is removed wherever it stands. Test T55. |
 | 22 | 1.7.0 | Several deliveries carried the same version number 1.7.1 with different contents; the update at start could not tell them apart. | Every delivery gets its own number (1.7.2 ff.). |
 | 23 | ≤ 1.7.4 | Claude was not started again after `kill` when it had been opened in an already running Chrome (reported by the user). | App windows also found through the window list (1.7.5). Test T60. |
 | 24 | ≤ 1.7.4 | Alt-Tab positions missing for Chrome, Firefox, the terminal and others: program name and window app_id differ (`firefox-bin` / `firefox`, `cosmic-term` / `com.system76.CosmicTerm`). Seen in a snapshot of the user. | Matching by desktop ID, `StartupWMClass`, without `-bin` (1.7.5). Test T61. |
 | 25 | ≤ 1.7.5 | A Chrome running in the background without a window counted as "already running" (reported by the user). | Browsers count only with a window (1.7.6). Test T62. |
 | 26 | ≤ 1.7.7 | `kill` did not end a Chrome started through an app when the snapshot came from a plain Chrome start (`ps` on the target system). | Chrome identity = family + user data directory (1.7.8). Test T64. |
 | 27 | 1.7.1 | The tree selection wrapped paths for the full width although entries are indented; the end of long paths was cut off (found in the captures for this document). | Wrapped to the indented width (1.7.10). Test T18 checks every word of a long path. |
-| 28 | ≤ 1.8.0 | Under heavy load (a video encode on all cores) the window list of the compositor did not answer within 2 s; single-instance viewers then looked as if they showed only their first image ("Nur Bilder (2)" with 17 images open), and "Beenden" did not compare the snapshot with what was open (reported by the user, 21 Nov 2026). | Window list retried with 6 s, visible warning and question before saving an incomplete capture; kill compares with the live state, shows side effects and keeps browsers unless confirmed; menu choice logged (2.0.0). Tests T80–T86. |
+| 28 | ≤ 1.8.0 | Under heavy load (a video encode on all cores) the window list of the compositor did not answer within 2 s; single-instance viewers then looked as if they showed only their first image ("Only images (2)" with 17 images open), and "Terminate" did not compare the snapshot with what was open (reported by the user, 21 Nov 2026). | Window list retried with 6 s, visible warning and question before saving an incomplete capture; kill compares with the live state, shows side effects and keeps browsers unless confirmed; menu choice logged (2.0.0). Tests T80–T86. |
 
 ## Full test output
 
@@ -992,7 +992,7 @@ Table: Versions.
 | 1.7.0 | 28 Oct 2026 | Alt-Tab order: background process `session-snap watch` with autostart, positions in snapshots, rebuild on restore with choice and fallback; 52 tests |
 | 1.7.1 | 1 Nov 2026 | VLC endless loop; images fullscreen; defects #20, #21; tree selection for terminate; 56 tests |
 | 1.7.2 | 1 Nov 2026 | unique version number (same content as the last 1.7.1 delivery) |
-| 1.7.3 | 1 Nov 2026 | restore menu "n von m – x laufen bereits"; 57 tests |
+| 1.7.3 | 1 Nov 2026 | restore menu "n of m – x running already"; 57 tests |
 | 1.7.4 | 1 Nov 2026 | eog `--fullscreen`; 58 tests |
 | 1.7.5 | 1 Nov 2026 | app windows via window list; better window matching; SIGKILL without question for players/viewers; busy overlay; 61 tests |
 | 1.7.6 | 1 Nov 2026 | tree selection for restore; nomacs `--fullscreen`; background browser not "running"; 62 tests |

@@ -127,12 +127,12 @@ init_paths()
 # --------------------------------------------------------------------------- classification
 CAT_VLC, CAT_IMG, CAT_BROWSER, CAT_REST = "vlc", "image", "browser", "rest"
 CAT_ORDER = [CAT_VLC, CAT_IMG, CAT_BROWSER, CAT_REST]
-CAT_LABEL = {CAT_VLC: "Videos", CAT_IMG: "Bilder", CAT_BROWSER: "Browser",
-             CAT_REST: "Sonstige Programme"}
-CAT_SHORT = {CAT_VLC: "Videos", CAT_IMG: "Bilder", CAT_BROWSER: "Browser", CAT_REST: "Sonstige"}
-# program choice ("Programme waehlen"): category -> key in programs.ini
+CAT_LABEL = {CAT_VLC: "Videos", CAT_IMG: "Images", CAT_BROWSER: "Browsers",
+             CAT_REST: "Other programs"}
+CAT_SHORT = {CAT_VLC: "videos", CAT_IMG: "images", CAT_BROWSER: "browsers", CAT_REST: "other"}
+# program choice ("Choose programs"): category -> key in programs.ini
 PROGRAM_SLOTS = {CAT_VLC: "video", CAT_IMG: "image"}
-SLOT_LABEL = {"video": "Videos", "image": "Bilder"}
+SLOT_LABEL = {"video": "Videos", "image": "Images"}
 SLOT_FALLBACK_MIMES = {"video": ["video/mp4", "video/x-matroska", "video/webm"],
                        "image": ["image/png", "image/jpeg", "image/gif"]}
 
@@ -221,7 +221,7 @@ log = logging.getLogger("session-snap")
 def check_not_root() -> None:
     """Root would see foreign processes and start programs outside the user's Wayland session."""
     if os.geteuid() == 0:
-        sys.exit("session-snap: bitte als normaler Benutzer starten, nicht mit sudo/root.")
+        sys.exit("session-snap: please start as a normal user, not with sudo/root.")
 
 
 def setup_logging() -> None:
@@ -262,7 +262,7 @@ def _match_any(names, patterns) -> bool:
 
 def _ask_yes(question: str) -> bool:
     try:
-        return input(f"{question} [j/N] ").strip().lower() in ("j", "ja", "y", "yes")
+        return input(f"{question} [y/N] ").strip().lower() in ("y", "yes", "j")
     except EOFError:
         return False
 
@@ -302,7 +302,7 @@ def load_config() -> dict:
     try:
         cp.read(CONFIG_FILE, encoding="utf-8")
     except configparser.Error as exc:
-        print(f"Warnung: Konfiguration fehlerhaft ({exc}), verwende Standardwerte.",
+        print(f"Warning: configuration invalid ({exc}), using defaults.",
               file=sys.stderr)
         return cfg
     if cp.has_section("player-options"):
@@ -310,7 +310,7 @@ def load_config() -> dict:
             try:
                 cfg["player_options"][player] = shlex.split(opts)
             except ValueError:
-                print(f"Warnung: player-options {player} ungueltig, ignoriert.", file=sys.stderr)
+                print(f"Warning: player-options {player} invalid, ignored.", file=sys.stderr)
     if cp.has_section("session-snap"):
         s = cp["session-snap"]
 
@@ -336,8 +336,9 @@ def load_config() -> dict:
         if "fullscreen" in s:
             cfg["fullscreen"] = parse_maximize(s.get("fullscreen", ""))
         if "browser_session" in s:
+            # "nein": config files written for releases before 2.2.3 keep their meaning
             cfg["browser_session"] = s.get("browser_session", "").strip().lower() not in (
-                "no", "nein", "0", "false", "off")
+                "no", "0", "false", "off", "nein")
         if "overlay" in s:
             cfg["overlay"] = parse_overlay(s.get("overlay", ""))
         if s.get("order", "").strip() in ("saved", "keep"):
@@ -376,7 +377,7 @@ fullscreen = images
 order = saved
 # Longest wait for the windows to appear (seconds)
 maximize_timeout = 20
-# Progress display above all windows while session-snap works (button "Abbrechen",
+# Progress display above all windows while session-snap works (button "Cancel",
 # Esc / Ctrl+C): fullscreen = dim layer, blocks keyboard and mouse; corner = box in the upper
 # right corner, blocks the keyboard; notify = desktop notification; off = none (yes = fullscreen)
 overlay = fullscreen
@@ -617,7 +618,7 @@ def launched_from(pid: int, ppid: int, desktop_ids: set | None = None) -> tuple[
             stem = did[:-8] if did.endswith(".desktop") else did
             if name == stem or name.endswith("-" + stem):
                 return did, f"systemd-Unit {unit}"
-        return "", f"systemd-Unit {unit} (keine passende .desktop-Datei)"
+        return "", f"systemd unit {unit} (no matching .desktop file)"
     return "", ""
 
 
@@ -1004,7 +1005,7 @@ def save_programs(progs: dict) -> None:
 
 
 def program_label(spec: str | None, apps: list | None = None) -> str:
-    """Readable name of a program choice ('wie aufgezeichnet' if none).
+    """Readable name of a program choice ('as recorded' if none).
 
     Args:
         spec: Desktop-file ID or command, or None.
@@ -1014,7 +1015,7 @@ def program_label(spec: str | None, apps: list | None = None) -> str:
         Text for menus.
     """
     if not spec:
-        return "wie aufgezeichnet"
+        return "as recorded"
     if spec.endswith(".desktop"):
         for app in apps if apps is not None else desktop_apps(include_hidden=True):
             if app["id"] == spec:
@@ -1039,7 +1040,7 @@ def program_cmd(spec: str, path: str, apps: list) -> list:
     if spec.endswith(".desktop"):
         app = next((a for a in apps if a["id"] == spec), None)
         if app is None:
-            raise LookupError(f"Programm {spec} nicht gefunden - Originalprogramm verwendet")
+            raise LookupError(f"program {spec} not found - the original program is used")
         return exec_tokens(app["exec"], path)
     return shlex.split(spec) + [path]
 
@@ -1240,7 +1241,7 @@ def protect_reason(argv: list, cfg: dict) -> str:
         Reason, or "" if the process may be terminated.
     """
     if cfg.get("protect") and _match_any([" ".join(argv)], cfg["protect"]):
-        return "Schutzmuster (protect) in config.ini"
+        return "protect pattern (protect) in config.ini"
     return ""
 
 
@@ -1388,10 +1389,10 @@ def firefox_set_resume(profile_dir: str) -> str:
     """
     prefs = Path(profile_dir) / "prefs.js"
     if not Path(profile_dir).is_dir():
-        return f"Profil fehlt: {profile_dir}"
+        return f"profile missing: {profile_dir}"
     for d in os.listdir("/proc"):
         if d.isdigit() and firefox_profile_dir(int(d)) == str(Path(profile_dir)):
-            return "Firefox laeuft mit diesem Profil"
+            return "Firefox is running with this profile"
     text = prefs.read_text(encoding="utf-8", errors="surrogateescape") if prefs.exists() else ""
     lines = [ln for ln in text.splitlines() if f'"{RESUME_PREF}"' not in ln]
     if prefs.exists():
@@ -1423,14 +1424,14 @@ def end_background_browser(e: dict, timeout: float = 8.0) -> bool:
         return False
     if any(a.lower().startswith(fam + "-") or app_matches(a, window_names(e))
            for a, _t in wins):
-        print("Chrome hat noch Fenster (z. B. ein App-Fenster wie Claude) - wird nicht "
-              "beendet; die Sitzung laesst sich dann nicht wiederherstellen")
+        print("Chrome still has windows (e.g. an app window like Claude) - it is not "
+              "terminated; the session then cannot be restored")
         return False
     ended = False
     for cur in build_entries(load_config(), windows=None):
         if cur["category"] == CAT_BROWSER and not cur.get("app") and signature(cur) == sig:
-            print(f"Chrome laeuft ohne Fenster im Hintergrund (PID {cur['pid']}) - "
-                  "wird beendet, damit die Sitzung wiederhergestellt werden kann")
+            print(f"Chrome runs in the background without a window (PID {cur['pid']}) - "
+                  "it is terminated so that the session can be restored")
             log.info("end background browser pid %d", cur["pid"])
             _signal(cur, signal.SIGTERM)
             end = time.monotonic() + timeout
@@ -1460,16 +1461,16 @@ def prepare_browser_sessions(entries: list, dry_run: bool = False) -> list:
         if is_firefox(e):
             for prof in e.get("browser_profiles", []):
                 why = "" if dry_run else firefox_set_resume(prof["dir"])
-                print(f"Firefox-Sitzung {prof['name']}: "
-                      + (f"nicht vorbereitet - {why}" if why else "wird wiederhergestellt"))
+                print(f"Firefox session {prof['name']}: "
+                      + (f"not prepared - {why}" if why else "is restored"))
             out.append(e)
             continue
         if browser_family(" ".join([e["program"]] + e["cmd"][:1])) in BROWSER_FAMILIES:
             cmd = [a for a in e["cmd"] if not a.startswith("--profile-directory=")]
             if "--restore-last-session" not in cmd:
                 cmd.append("--restore-last-session")
-            names = ", ".join(p["name"] for p in e.get("browser_profiles", [])) or "zuletzt offene"
-            print(f"Chrome-Sitzung: Profile {names} mit allen Fenstern und Tabs")
+            names = ", ".join(p["name"] for p in e.get("browser_profiles", [])) or "last open"
+            print(f"Chrome session: profiles {names} with all windows and tabs")
             if not dry_run:
                 end_background_browser(e)
             e = dict(e, cmd=cmd)
@@ -1593,9 +1594,9 @@ def build_entries(cfg: dict, procs: dict | None = None, windows=False) -> list:
     win = list_windows() if windows is False else windows
     CAPTURE_WARNING = ""
     if win is None and windows is False and any(e["category"] == CAT_IMG for e in entries):
-        CAPTURE_WARNING = ("ACHTUNG: Fensterliste nicht verfuegbar (System ausgelastet?) - "
-                           "von Bildbetrachtern mit mehreren Fenstern (eog ...) ist nur das "
-                           "erste Bild erkannt. Zahl der Bilder unvollstaendig.")
+        CAPTURE_WARNING = ("WARNING: window list not available (system busy?) - "
+                           "of image viewers with several windows (eog ...) only the "
+                           "first image was found. Number of images incomplete.")
         log.warning("capture incomplete: window list unavailable")
     entries = add_window_files(entries, win)
     entries += app_window_entries(entries, win, procs)
@@ -1709,9 +1710,22 @@ def archive_dir() -> Path:
     """Archived snapshots: not offered for restore/kill, kept until deleted.
 
     Returns:
-        The archive folder.
+        The archive folder. Releases up to 2.2.2 named it ``archiv``; its files are moved
+        over here once (never overwriting a file of the same name).
     """
-    return SNAP_DIR / "archiv"
+    new, old = SNAP_DIR / "archive", SNAP_DIR / "archiv"
+    if old.is_dir():
+        if not new.exists():
+            old.rename(new)
+        else:
+            for f in old.iterdir():
+                if not (new / f.name).exists():
+                    f.rename(new / f.name)
+            try:
+                old.rmdir()
+            except OSError:
+                log.info("archive: %s not empty, left as it is", old)
+    return new
 
 
 def list_archived() -> list:
@@ -1760,7 +1774,7 @@ def move_snapshot(path: Path, to_archive: bool) -> Path:
     dest_dir.mkdir(parents=True, exist_ok=True)
     dest = dest_dir / path.name
     if dest.exists():
-        raise OSError(f"{dest} existiert bereits")
+        raise OSError(f"{dest} exists already")
     os.replace(path, dest)
     log.info("snapshot %s: %s", "archived" if to_archive else "unarchived", path.name)
     return dest
@@ -1795,7 +1809,7 @@ def snapshot_title(path: Path) -> str:
     try:
         d = load_snapshot(path)
     except (OSError, json.JSONDecodeError) as exc:
-        return f"{path.name}  [unlesbar: {exc}]"
+        return f"{path.name}  [unreadable: {exc}]"
     created = d.get("created", "").replace("T", " ")
     label = f"  «{d['label']}»" if d.get("label") else ""
     return f"{created}  [{_counts(d.get('entries', []))}]{label}"
@@ -1815,19 +1829,19 @@ def launch(e: dict, ref=False) -> tuple[bool, str]:
     """
     cmd = list(e["cmd"])
     if not cmd:
-        return False, "leerer Befehl"
+        return False, "empty command"
     exe = cmd[0]
     if not (shutil.which(exe) or (os.path.isabs(exe) and os.access(exe, os.X_OK))):
-        return False, f"Programm nicht gefunden: {exe}"
+        return False, f"program not found: {exe}"
     missing = [f for f in e.get("files", []) if not os.path.exists(f)]
     if missing and e["category"] in (CAT_VLC, CAT_IMG):
-        return False, f"Datei fehlt: {missing[0]}"
+        return False, f"file missing: {missing[0]}"
     cwd = e["cwd"] if e.get("cwd") and os.path.isdir(e["cwd"]) else str(Path.home())
     try:
         spawn_detached(cmd, cwd, restore_env(e.get("env"), ref))
     except OSError as exc:
         return False, str(exc)
-    return True, "gestartet"
+    return True, "started"
 
 
 def spawn_detached(cmd: list, cwd: str, env: dict | None = None) -> None:
@@ -1955,29 +1969,29 @@ def run_launches(entries: list, delay: float, dry_run: bool = False,
         0 if every entry started, 1 otherwise.
     """
     if not dry_run and not (os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY")):
-        print("Warnung: weder WAYLAND_DISPLAY noch DISPLAY gesetzt "
-              "- keine grafische Sitzung erkennbar.")
-        if not _ask_yes("Trotzdem starten?"):
+        print("Warning: neither WAYLAND_DISPLAY nor DISPLAY is set "
+              "- no graphical session found.")
+        if not _ask_yes("Start anyway?"):
             return 1
     modes = {id(e): window_mode(e, maximize, fullscreen) for e in entries}
     to_max = [e for e in entries if modes[id(e)]]
     maximizer = None
     if to_max and dry_run:
         n_full = sum(modes[id(e)] == MODE_FULL for e in to_max)
-        print(f"DRY-RUN  danach (COSMIC): {len(to_max) - n_full} Fenster maximieren, "
-              f"{n_full} im Vollbild")
+        print(f"DRY-RUN  then (COSMIC): maximize {len(to_max) - n_full} window(s), "
+              f"{n_full} fullscreen")
     elif to_max:
         try:  # connect BEFORE starting, so every new window is seen
             maximizer = WindowMaximizer(
                 need_maximize=any(modes[id(e)] == MODE_MAX for e in to_max))
         except (WaylandError, OSError) as exc:
-            print(f"Hinweis: Fenster werden nicht maximiert - {exc}")
+            print(f"Note: windows are not maximized - {exc}")
             log.info("maximize unavailable: %s", exc)
     ref = session_look_env()
     if ref:
-        print(f"Darstellung (Theme, hell/dunkel) wie die Desktop-Sitzung: {ref[0]} (PID {ref[1]})")
+        print(f"Look (theme, light/dark) as in the desktop session: {ref[0]} (PID {ref[1]})")
     else:
-        print("Darstellung: keine Desktop-Sitzung gefunden - wie beim Speichern")
+        print("Look: no desktop session found - as when saved")
     log.info("look environment from %s", f"{ref[0]} pid {ref[1]}" if ref else "snapshot")
     ok = fail = 0
     started_max = []
@@ -1985,16 +1999,16 @@ def run_launches(entries: list, delay: float, dry_run: bool = False,
     for i, e in enumerate(entries, 1):
         what = e["files"][0] if e["files"] else shlex.join(e["cmd"])
         if e.get("via"):
-            what += f"  [mit {e['via']}]"
+            what += f"  [with {e['via']}]"
         if e.get("started"):
             what += f"  [{e['started']}]"
         if dry_run:
             print(f"{_prefix(i, len(entries), e)} DRY-RUN  {shlex.join(e['cmd'])}")
             continue
-        busy(f"Starte {len(entries)} Programm(e) …", i - 1, len(entries))
+        busy(f"Starting {len(entries)} program(s) …", i - 1, len(entries))
         if e.get("app") and restored_browser and _app_window_appears(e, 8.0):
-            print(f"{_prefix(i, len(entries), e)} OK    {what}  [von der Browser-Sitzung "
-                  "bereits geoeffnet]")
+            print(f"{_prefix(i, len(entries), e)} OK    {what}  [already opened by the "
+                  "browser session]")
             log.info("app window already restored by the browser session: %s", e["program"])
             ok += 1
             continue
@@ -2002,7 +2016,7 @@ def run_launches(entries: list, delay: float, dry_run: bool = False,
         if good and "--restore-last-session" in e["cmd"]:
             restored_browser = True
         tail = "" if good else f"  -> {msg}"
-        print(f"{_prefix(i, len(entries), e)} {'OK  ' if good else 'FEHL'}  {what}{tail}")
+        print(f"{_prefix(i, len(entries), e)} {'OK  ' if good else 'FAIL'}  {what}{tail}")
         log.info("launch %s: %s | %s", "ok" if good else "FAILED", shlex.join(e["cmd"]), msg)
         ok, fail = ok + good, fail + (not good)
         if good and e in to_max:
@@ -2015,28 +2029,28 @@ def run_launches(entries: list, delay: float, dry_run: bool = False,
             key = "|".join(sorted(window_names(e)))
             expected.setdefault(key, []).append(modes[id(e)])
         if expected:
-            busy(f"Maximiere / Vollbild: {len(started_max)} Fenster "
-                 f"(bis {max_timeout:.0f} s)")
+            busy(f"Maximize / fullscreen: {len(started_max)} window(s) "
+                 f"(up to {max_timeout:.0f} s)")
             res = maximizer.run(expected, max_timeout)
             for app_id, title, mode, done in res:
-                state = MODE_LABEL[mode] if done else "angefordert, nicht bestaetigt"
-                tag = "VOLL    " if mode == MODE_FULL else "MAX     "
+                state = MODE_LABEL[mode] if done else "requested, not confirmed"
+                tag = "FULL    " if mode == MODE_FULL else "MAX     "
                 print(f"            {tag} {app_id}: {title} - {state}")
                 log.info("%s %s %r: %s", "fullscreen" if mode == MODE_FULL else "maximize",
                          app_id, title, state)
             if len(res) < len(started_max):
-                print(f"            Hinweis: {len(started_max) - len(res)} Fenster nicht "
-                      "gefunden (z. B. mehrere Dateien in einem Fenster)")
+                print(f"            Note: {len(started_max) - len(res)} window(s) not "
+                      "found (e.g. several files in one window)")
         else:
             maximizer.close()
     if not dry_run:
-        print(f"\nErgebnis: {ok} gestartet, {fail} fehlgeschlagen. Log: {LOG_FILE}")
+        print(f"\nResult: {ok} started, {fail} failed. Log: {LOG_FILE}")
     return 1 if fail else 0
 
 
 # =========================================================================== busy overlay
 # While session-snap starts, arranges or ends windows, a progress display stays above
-# all windows. Its button "Abbrechen" (and Esc / Ctrl+C in the overlay) interrupts
+# all windows. Its button "Cancel" (and Esc / Ctrl+C in the overlay) interrupts
 # session-snap exactly like Ctrl+C in the terminal. Styles (config "overlay"):
 #   fullscreen  dim layer over all outputs, card in the middle, takes keyboard and mouse
 #   corner      box in the upper right corner, takes the keyboard
@@ -2067,13 +2081,13 @@ def parse_overlay(value: str) -> str:
     v = value.strip().lower()
     if v in OVERLAY_STYLES:
         return v
-    if v in ("no", "nein", "0", "false"):
+    if v in ("no", "0", "false", "nein"):   # "nein": configs of releases before 2.2.3
         return "off"
     return "fullscreen"
 
 
 class Overlay:  # pylint: disable=too-many-instance-attributes
-    """with Overlay("Wiederherstellen", "fullscreen") as ov: ov.show("Starte ...", 3, 50)"""
+    """with Overlay("Restore", "fullscreen") as ov: ov.show("Starting ...", 3, 50)"""
 
     current: "Overlay | None" = None
 
@@ -2172,7 +2186,7 @@ class Overlay:  # pylint: disable=too-many-instance-attributes
                             f"{NOTIFY_IFACE}.{method}", *args],
                            capture_output=True, text=True, timeout=5, check=False)
         if r.returncode:
-            raise OSError(r.stderr.strip() or f"gdbus {method}: Fehler {r.returncode}")
+            raise OSError(r.stderr.strip() or f"gdbus {method}: error {r.returncode}")
         return r.stdout
 
     def _watch(self) -> None:
@@ -2199,9 +2213,9 @@ class Overlay:  # pylint: disable=too-many-instance-attributes
                 self.thread.start()
             step = f" ({done} / {total})" if total > 0 else ""
             out = self._call("Notify", "session-snap", str(self.id), "system-run",
-                             f"session-snap arbeitet: {self.title}",
-                             f"{text}{step}\nBitte nicht eingreifen.",
-                             '["cancel", "Abbrechen"]',
+                             f"session-snap is working: {self.title}",
+                             f"{text}{step}\nPlease do not interfere.",
+                             '["cancel", "Cancel"]',
                              '{"urgency": <byte 2>, "resident": <true>}', "0")
             m = re.search(r"uint32 (\d+)", out)
             if m:
@@ -2365,7 +2379,7 @@ def kill_targets(cfg: dict, snap_entries: list,
     targets, protected = [], []
     for pid, t in by_pid.items():
         if pid in prot:
-            protected.append(dict(t, protect="eigene Prozesskette (Shell/Terminal)"))
+            protected.append(dict(t, protect="own process chain (shell/terminal)"))
         elif t.get("protect"):
             protected.append(t)
         else:
@@ -2375,14 +2389,14 @@ def kill_targets(cfg: dict, snap_entries: list,
 
 def _signal(t: dict, sig: int) -> str:
     if not is_alive(t["pid"], t["start"]):
-        return "bereits beendet"
+        return "already ended"
     try:
         os.kill(t["pid"], sig)
     except ProcessLookupError:
-        return "bereits beendet"
+        return "already ended"
     except PermissionError as exc:
-        return f"keine Berechtigung: {exc}"
-    return "signalisiert"
+        return f"no permission: {exc}"
+    return "signalled"
 
 
 # Image programs that edit files: unsaved work possible, so no SIGKILL without asking.
@@ -2432,9 +2446,9 @@ def terminate(targets: list, timeout: float, force: bool, dry_run: bool = False,
         if dry_run:
             print(f"{_prefix(i, n, t)} DRY-RUN  SIGTERM -> {what}")
             for name, cmd in t.get("relaunch", []) if relaunch else []:
-                print(f"            DRY-RUN  danach neu starten: {name}: {shlex.join(cmd)}")
+                print(f"            DRY-RUN  then start again: {name}: {shlex.join(cmd)}")
             continue
-        busy(f"Beende {n} Programm(e) …", i - 1, n)
+        busy(f"Terminating {n} program(s) …", i - 1, n)
         res = _signal(t, signal.SIGTERM)
         print(f"{_prefix(i, n, t)} SIGTERM  {what}: {res}")
         log.info("kill SIGTERM pid=%d %s: %s", t["pid"], t["program"], res)
@@ -2444,19 +2458,19 @@ def terminate(targets: list, timeout: float, force: bool, dry_run: bool = False,
     alive = [t for t in targets if is_alive(t["pid"], t["start"])]
     waiting = len(alive)
     if alive:
-        busy(f"Warte bis zu {timeout:.0f} s auf {waiting} Programm(e) …", 0, waiting)
+        busy(f"Waiting up to {timeout:.0f} s for {waiting} program(s) …", 0, waiting)
     while alive and time.monotonic() < deadline:
         time.sleep(0.1)
         before = len(alive)
         alive = [t for t in alive if is_alive(t["pid"], t["start"])]
         if len(alive) != before:
-            busy(f"Warte bis zu {timeout:.0f} s auf {waiting} Programm(e) …",
+            busy(f"Waiting up to {timeout:.0f} s for {waiting} program(s) …",
                  waiting - len(alive), waiting)
     auto = [] if force else [t for t in alive if force_safe(t)]
     for t in auto:
         res = _signal(t, signal.SIGKILL)
         print(f"            SIGKILL  {t['program']} (PID {t['pid']}): {res} "
-              "(Player/Bildbetrachter, keine ungespeicherten Daten)")
+              "(player/image viewer, no unsaved data)")
         log.info("kill SIGKILL (auto) pid=%d %s: %s", t["pid"], t["program"], res)
     if auto:
         time.sleep(0.5)
@@ -2464,8 +2478,8 @@ def terminate(targets: list, timeout: float, force: bool, dry_run: bool = False,
     rest = [t for t in alive if t not in auto]
     if rest and not force and confirm_force is not None:
         names = ", ".join(f"{t['program']} ({t['pid']})" for t in rest)
-        force = confirm_force(f"{len(rest)} Prozess(e) reagieren nicht: {names}. "
-                              "Mit SIGKILL hart beenden?")
+        force = confirm_force(f"{len(rest)} process(es) do not respond: {names}. "
+                              "Kill them with SIGKILL?")
     if rest and force:
         for t in rest:
             res = _signal(t, signal.SIGKILL)
@@ -2474,8 +2488,8 @@ def terminate(targets: list, timeout: float, force: bool, dry_run: bool = False,
         time.sleep(0.5)
         alive = [t for t in alive if is_alive(t["pid"], t["start"])]
     restarted = _relaunch_apps([t for t in targets if t not in alive]) if relaunch else 0
-    extra = f", {restarted} App-Fenster neu gestartet" if restarted else ""
-    print(f"\nErgebnis: {n - len(alive)} beendet, {len(alive)} laufen weiter{extra}. "
+    extra = f", {restarted} app window(s) started again" if restarted else ""
+    print(f"\nResult: {n - len(alive)} ended, {len(alive)} still running{extra}. "
           f"Log: {LOG_FILE}")
     return 1 if alive else 0
 
@@ -2486,7 +2500,7 @@ def _relaunch_apps(ended: list) -> int:
     for name, cmd in _uniq([(nm, tuple(c)) for t in ended for nm, c in t.get("relaunch", [])]):
         e = {"category": CAT_BROWSER, "program": name, "cmd": list(cmd), "files": [], "cwd": ""}
         good, msg = launch(e)
-        print(f"            START    {name}: {'neu gestartet' if good else msg}")
+        print(f"            START    {name}: {'started again' if good else msg}")
         log.info("relaunch app %s: %s | %s", name, shlex.join(cmd), msg)
         count += good
     return count
@@ -2515,7 +2529,7 @@ class _Wl:
     def __init__(self, timeout: float = 5.0):
         disp = os.environ.get("WAYLAND_DISPLAY", "")
         if not disp:
-            raise WaylandError("WAYLAND_DISPLAY nicht gesetzt (keine Wayland-Sitzung)")
+            raise WaylandError("WAYLAND_DISPLAY not set (no Wayland session)")
         path = disp if disp.startswith("/") else os.path.join(
             os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"), disp)
         self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM | socket.SOCK_CLOEXEC)
@@ -2524,7 +2538,7 @@ class _Wl:
             self.sock.connect(path)
         except OSError as exc:
             self.sock.close()
-            raise WaylandError(f"Verbindung zu {path} fehlgeschlagen: {exc}") from exc
+            raise WaylandError(f"connection to {path} failed: {exc}") from exc
         self.buf = b""
         self.next_id = 2
         self.types = {1: "wl_display"}
@@ -2590,7 +2604,7 @@ class _Wl:
                 struct.unpack_from("=I", self.buf, 4)[0] >> 16):
             data = self.sock.recv(65536)
             if not data:
-                raise WaylandError("Compositor hat die Verbindung geschlossen")
+                raise WaylandError("the compositor closed the connection")
             self.buf += data
         obj, word = struct.unpack_from("=II", self.buf)
         size, opcode = word >> 16, word & 0xFFFF
@@ -2614,7 +2628,7 @@ class _Wl:
         if typ == "wl_display" and op == 0:
             _oid, code = struct.unpack_from("=II", p)
             msg, _ = self._get_str(p, 8)
-            raise WaylandError(f"Protokollfehler {code}: {msg}")
+            raise WaylandError(f"protocol error {code}: {msg}")
         if typ == "wl_registry" and op == 0:
             name = struct.unpack_from("=I", p)[0]
             iface, off = self._get_str(p, 4)
@@ -2698,7 +2712,7 @@ _ID_NOISE = {"org", "com", "io", "net", "de", "github", "gitlab", "gnome", "kde"
 
 
 MODE_MAX, MODE_FULL = "max", "full"
-MODE_LABEL = {MODE_MAX: "maximiert", MODE_FULL: "Vollbild"}
+MODE_LABEL = {MODE_MAX: "maximized", MODE_FULL: "fullscreen"}
 
 
 class WindowMaximizer:
@@ -2711,8 +2725,8 @@ class WindowMaximizer:
         missing = [i for i in (WL_INFO, WL_MANAGER) if i not in self.wl.globals]
         if missing:
             self.wl.close()
-            raise WaylandError("Compositor bietet " + ", ".join(missing) + " nicht an "
-                               "(kein COSMIC oder Programm in einer Sandbox)")
+            raise WaylandError("the compositor does not offer " + ", ".join(missing) + " "
+                               "(no COSMIC, or the program runs in a sandbox)")
         self.info = self.wl.bind(WL_INFO, 1)
         self.manager = self.wl.bind(WL_MANAGER, 1)
         self.wl.roundtrip()
@@ -2721,7 +2735,7 @@ class WindowMaximizer:
         # maximize capability can be checked
         if need_maximize and CAP_MAXIMIZE not in self.wl.caps:
             self.wl.close()
-            raise WaylandError("Compositor erlaubt kein Maximieren (Capability fehlt)")
+            raise WaylandError("the compositor does not allow maximizing (capability missing)")
         self.old = set(self.wl.handles)
 
     def close(self) -> None:
@@ -2851,8 +2865,8 @@ def list_windows() -> list | None:
 
 
 def title_candidates(title: str) -> list:
-    """File names a window title may contain: 'Foto 2.png', 'Foto 2.png - nomacs',
-    '*Foto 2.png (2/5)', 'Foto 2.png (2/5) - Bildbetrachter' ... -> ['Foto 2.png', ...].
+    """File names a window title may contain: 'Photo 2.png', 'Photo 2.png - nomacs',
+    '*Photo 2.png (2/5)', 'Photo 2.png (2/5) - Image Viewer' ... -> ['Photo 2.png', ...].
     The counter "(n/m)" is removed wherever it stands, before names with "/" are dropped.
 
     Args:
@@ -3028,7 +3042,7 @@ def add_window_files(entries: list, windows: list | None) -> list:
         else:
             cmd = list(tmpl["cmd"]) + [path]
         added.setdefault(pid, []).append(
-            dict(tmpl, files=[path], cmd=cmd, found_via=f"Fenstertitel '{title}'"))
+            dict(tmpl, files=[path], cmd=cmd, found_via=f"window title '{title}'"))
     out = []
     for e in entries:
         if e["category"] != CAT_IMG:
@@ -3123,7 +3137,7 @@ def watch_once(wl: "_Wl", run_for: float | None = None) -> None:
     """
     wl.roundtrip()
     if WL_INFO not in wl.globals:
-        raise WaylandError("zcosmic_toplevel_info_v1 nicht verfuegbar (kein COSMIC)")
+        raise WaylandError("zcosmic_toplevel_info_v1 not available (no COSMIC)")
     wl.bind(WL_INFO, 1)
     wl.roundtrip()
     wl.roundtrip()
@@ -3215,9 +3229,9 @@ def check_reload(restarter: SelfRestart | None = None) -> None:
     restarter = restarter or WatchRestart([], "")
     version = restarter.installed_version()
     if version is None:
-        answer = f"rejected: installierte Version startet nicht ({restarter.last_error})"
+        answer = f"rejected: the installed release does not start ({restarter.last_error})"
     elif version == VERSION:
-        answer = f"rejected: Version {VERSION} laeuft bereits"
+        answer = f"rejected: release {VERSION} is running already"
     else:
         answer = f"accepted: {VERSION} -> {version} (PID {os.getpid()})"
     _restart_answer().write_text(answer + "\n", encoding="utf-8")
@@ -3228,7 +3242,7 @@ def check_reload(restarter: SelfRestart | None = None) -> None:
             restarter.execute()
         except OSError as exc:
             log.error("watch reload failed: %s", exc)
-            _restart_answer().write_text(f"rejected: Start fehlgeschlagen ({exc})\n",
+            _restart_answer().write_text(f"rejected: start failed ({exc})\n",
                                          encoding="utf-8")
 
 
@@ -3242,7 +3256,7 @@ def cmd_reload(timeout: float = 10.0) -> int:
         0 if accepted or nothing runs, 1 if rejected or unanswered.
     """
     if not watcher_alive():
-        print("Kein laufender Mitschreiber (watch) - nichts neu zu laden.")
+        print("No watcher (watch) is running - nothing to reload.")
         return 0
     STATE_DIR.mkdir(parents=True, exist_ok=True)
     _restart_answer().unlink(missing_ok=True)
@@ -3254,7 +3268,7 @@ def cmd_reload(timeout: float = 10.0) -> int:
             print(f"watch: {answer}")
             return 0 if answer.startswith("accepted") else 1
         time.sleep(0.1)
-    print(f"watch hat in {timeout:.0f} s nicht geantwortet (Anfrage bleibt bestehen).")
+    print(f"watch did not answer within {timeout:.0f} s (the request stays).")
     return 1
 
 
@@ -3273,7 +3287,7 @@ def cmd_watch(run_for: float | None = None) -> int:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
         os.close(fd)
-        print("session-snap watch laeuft bereits.")
+        print("session-snap watch is running already.")
         return 0
     os.ftruncate(fd, 0)
     os.write(fd, f"{os.getpid()}\n".encode())
@@ -3312,16 +3326,16 @@ def cmd_watch_cli(stop: bool, status: bool, start: bool) -> int:
         Exit code.
     """
     if stop:
-        print("Mitschreiber beendet." if stop_watcher() else "Mitschreiber lief nicht.")
+        print("Watcher stopped." if stop_watcher() else "Watcher was not running.")
         return 0
     if status:
         alive = watcher_alive()
-        state = f"laeuft (PID {watch_pid()})" if alive else "laeuft NICHT"
-        print(f"Mitschreiber: {state}"
-              f"; Autostart: {'ja' if autostart_file().exists() else 'nein'}")
+        state = f"running (PID {watch_pid()})" if alive else "NOT running"
+        print(f"Watcher: {state}"
+              f"; autostart: {'yes' if autostart_file().exists() else 'no'}")
         if alive and _order_file().exists():
             age = time.time() - _order_file().stat().st_mtime
-            print(f"Reihenfolge zuletzt geschrieben vor {age:.0f} s: {_order_file()}")
+            print(f"Order last written {age:.0f} s ago: {_order_file()}")
         return 0
     if start:
         for line in install_watcher(start=True):
@@ -3368,16 +3382,16 @@ def install_watcher(start: bool = True) -> list:
     f.parent.mkdir(parents=True, exist_ok=True)
     if not f.exists() or f.read_text(encoding="utf-8") != text:
         f.write_text(text, encoding="utf-8")
-        out.append(f"{f}: Autostart-Eintrag angelegt")
+        out.append(f"{f}: autostart entry created")
     else:
-        out.append(f"{f}: Autostart-Eintrag vorhanden - unveraendert")
+        out.append(f"{f}: autostart entry present - unchanged")
     if start:
         if restart_watcher():
-            out.append("session-snap watch: gestartet")
+            out.append("session-snap watch: started")
         else:
-            still = " (ein bereits laufender Mitschreiber laeuft unveraendert weiter)" \
+            still = " (a watcher that runs already keeps running unchanged)" \
                 if watcher_alive() else ""
-            out.append(f"session-snap watch: NICHT gestartet - {watcher_start_problem()}{still}")
+            out.append(f"session-snap watch: NOT started - {watcher_start_problem()}{still}")
     return out
 
 
@@ -3415,9 +3429,9 @@ def desktop_entry_text() -> str:
     else:
         use_terminal = "true"
     return ("[Desktop Entry]\nType=Application\nName=session-snap\n"
-            "Comment=Sitzung speichern, wiederherstellen und beenden\n"
+            "Comment=Save, restore and terminate the session\n"
             f"Exec={term}{PROGRAM}\nIcon=session-snap\nTerminal={use_terminal}\n"
-            "Categories=Utility;\nKeywords=session;snapshot;restore;Sitzung;\n")
+            "Categories=Utility;\nKeywords=session;snapshot;restore;\n")
 
 
 def cmd_desktop_entry(remove: bool = False) -> int:
@@ -3435,17 +3449,17 @@ def cmd_desktop_entry(remove: bool = False) -> int:
         if remove:
             if f.exists():
                 f.unlink()
-                print(f"{f}: entfernt")
+                print(f"{f}: removed")
             continue
         if f.exists() and f.read_text(encoding="utf-8") == text:
-            print(f"{f}: vorhanden - unveraendert")
+            print(f"{f}: present - unchanged")
             continue
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_text(text, encoding="utf-8")
-        print(f"{f}: angelegt")
+        print(f"{f}: created")
     if not remove:
-        print("Im Anwendungsmenue erscheint jetzt \"session-snap\" (ggf. nach einigen "
-              "Sekunden).")
+        print("The application menu now shows \"session-snap\" (possibly after a few "
+              "seconds).")
     return 0
 
 
@@ -3478,10 +3492,10 @@ def watcher_start_problem() -> str:
         The reason, or "" if it can be started.
     """
     if not PROGRAM.is_file():
-        return f"Programm {PROGRAM} nicht installiert"
+        return f"program {PROGRAM} not installed"
     if not (os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY")):
-        return ("keine grafische Sitzung (WAYLAND_DISPLAY/DISPLAY fehlt); "
-                "er startet bei der naechsten Anmeldung ueber den Autostart")
+        return ("no graphical session (WAYLAND_DISPLAY/DISPLAY missing); "
+                "it starts at the next login through the autostart")
     return ""
 
 
@@ -3624,14 +3638,14 @@ def reorder_windows(entries: list, timeout: float = 20.0, settle: float = 6.0,
         wl.roundtrip()
         missing = [i for i in (WL_INFO, WL_MANAGER, "wl_seat") if i not in wl.globals]
         if missing:
-            raise WaylandError("Compositor bietet " + ", ".join(missing) + " nicht an")
+            raise WaylandError("the compositor does not offer " + ", ".join(missing))
         wl.bind(WL_INFO, 1)
         manager = wl.bind(WL_MANAGER, 1)
         seat = wl.bind("wl_seat", 1)
         wl.roundtrip()
         wl.roundtrip()
         if CAP_ACTIVATE not in wl.caps:
-            raise WaylandError("Compositor erlaubt kein Aktivieren (Capability fehlt)")
+            raise WaylandError("the compositor does not allow activating (capability missing)")
         start = last = time.monotonic()
         found, seen, shown = {}, 0, -1
         while True:
@@ -3643,8 +3657,8 @@ def reorder_windows(entries: list, timeout: float = 20.0, settle: float = 6.0,
                 seen, last = len(live), time.monotonic()
             if len(found) != shown:
                 shown = len(found)
-                busy(f"Alt-Tab-Reihenfolge: warte auf Fenster ({shown} von {len(want)} "
-                     "gefunden)", shown, len(want))
+                busy(f"Alt-Tab order: waiting for windows ({shown} of {len(want)} "
+                     "found)", shown, len(want))
             now = time.monotonic()
             if len(found) == len(want) or now - start > timeout or now - last > settle:
                 break
@@ -3657,7 +3671,7 @@ def reorder_windows(entries: list, timeout: float = 20.0, settle: float = 6.0,
         try:
             for i in sorted(found, key=lambda k: want[k]["order"]):
                 h = found[i]
-                busy("Alt-Tab-Reihenfolge: Fenster ordnen", len(done), len(found))
+                busy("Alt-Tab order: arranging windows", len(done), len(found))
                 wl.send(manager, 2, ("u", h), ("u", seat))      # activate(toplevel, seat)
                 wl.roundtrip()
                 time.sleep(pause)
@@ -3762,7 +3776,7 @@ def migrate_layout() -> list:
             f.unlink()
             continue
         r = _move_safe(f, dest)
-        done.append(f"{f} -> {r or dest}" + (" (identisch, Quelle entfernt)" if r is None else ""))
+        done.append(f"{f} -> {r or dest}" + (" (identical, source removed)" if r is None else ""))
     for d in sorted((x for x in OLD_DIR.rglob("*") if x.is_dir()),
                     key=lambda x: len(x.parts), reverse=True):
         try:
@@ -3771,9 +3785,9 @@ def migrate_layout() -> list:
             pass
     try:
         OLD_DIR.rmdir()
-        done.append(f"{OLD_DIR}/ leer - entfernt")
+        done.append(f"{OLD_DIR}/ empty - removed")
     except OSError:
-        done.append(f"{OLD_DIR}/ nicht leer - bleibt (bitte ansehen)")
+        done.append(f"{OLD_DIR}/ not empty - stays (please have a look)")
     return done
 
 
@@ -3793,14 +3807,14 @@ def stop_old_watcher(lock: Path, timeout: float = 3.0) -> str:
         pid = int(lock.read_text(encoding="ascii").strip() or 0)
         argv = Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0")
     except (OSError, ValueError):
-        return f"alter Mitschreiber: PID in {lock} nicht lesbar - bitte abmelden/anmelden"
+        return f"old watcher: PID in {lock} not readable - please log out and in again"
     if not any(b"session-snap" in a for a in argv) or b"watch" not in argv:
-        return f"alter Mitschreiber: PID {pid} ist kein session-snap watch - nicht beendet"
+        return f"old watcher: PID {pid} is no session-snap watch - not stopped"
     os.kill(pid, signal.SIGTERM)
     end = time.monotonic() + timeout
     while watcher_alive(lock) and time.monotonic() < end:
         time.sleep(0.05)
-    return f"alter Mitschreiber (PID {pid}) beendet"
+    return f"old watcher (PID {pid}) stopped"
 
 
 def old_path_block_note() -> str | None:
@@ -3817,9 +3831,9 @@ def old_path_block_note() -> str | None:
                                                                 errors="replace")]
     if not files:
         return None
-    return ("Hinweis: " + ", ".join(str(f) for f in files) + " enthaelt noch den Block, der "
-            "~/scripts in den PATH nimmt (von session-snap bis 1.8.0). Er bleibt, weil andere "
-            "Skripte in ~/scripts ihn brauchen koennen; session-snap selbst liegt jetzt in "
+    return ("Note: " + ", ".join(str(f) for f in files) + " still holds the block that "
+            "puts ~/scripts into PATH (from session-snap up to 1.8.0). It stays because other "
+            "scripts in ~/scripts may need it; session-snap itself now lives in "
             f"{PROGRAM}.")
 
 
@@ -3932,8 +3946,8 @@ def menu(title: str, options: list, info: list | None = None) -> int | None:
                 attr = curses.A_REVERSE if i == cur else 0
                 _put(scr, y, 2, f"{arrow} {i + 1:>2}. {opt}", attr)
                 y += 1
-            _put(scr, h - 1, 0, " ↑↓/j k bewegen   Enter waehlen   1-9 direkt   "
-                 "q/Esc zurueck", curses.A_DIM)
+            _put(scr, h - 1, 0, " ↑↓/j k move   Enter choose   1-9 direct   "
+                 "q/Esc back", curses.A_DIM)
             k = _getkey(scr)
             if k in (curses.KEY_UP, ord("k")):
                 cur = (cur - 1) % len(options)
@@ -3963,14 +3977,14 @@ def _render_row(row, w, is_cur, entries, sel, running):
     base = curses.A_REVERSE if is_cur else 0
     head = f"{'[x]' if sel[i] else '[ ]'} {e['program']}  (PID {e.get('pid', '?')})"
     if signature(e) in running:
-        head += "  [laeuft bereits]"
+        head += "  [running already]"
     lines = [(head, base | (_cp(3) if sel[i] and not is_cur else 0) | curses.A_BOLD)]
     details = []
     for f in e["files"]:
         ok = os.path.exists(f)
-        details.append(("Datei:  " + f + ("" if ok else "  [FEHLT]"), 0 if ok else _cp(2)))
+        details.append(("File:    " + f + ("" if ok else "  [MISSING]"), 0 if ok else _cp(2)))
     if e["category"] == CAT_REST or not e["files"]:
-        details.append(("Befehl: " + shlex.join(e["cmd"]), 0))
+        details.append(("Command: " + shlex.join(e["cmd"]), 0))
     for text, attr in details:
         parts = textwrap.wrap(text, max(10, w - 8), subsequent_indent=" " * 8,
                               break_long_words=True, break_on_hyphens=False)
@@ -4026,7 +4040,7 @@ def checklist(title: str, entries: list, preselect: list,
             _title(scr, title, w)
             body_top, body_h = 2, h - 4
             if body_h < 4 or w < 40:
-                _put(scr, 2, 0, "Terminal zu klein (mind. 40x8).")
+                _put(scr, 2, 0, "Terminal too small (at least 40x8).")
                 if _getkey(scr) in (ord("q"), 27):
                     return None
                 continue
@@ -4049,13 +4063,13 @@ def checklist(title: str, entries: list, preselect: list,
                          attr)
                     y += 1
             if top > 0:
-                _put(scr, 1, w - 12, " ▲ mehr ", curses.A_DIM)
+                _put(scr, 1, w - 12, " ▲ more ", curses.A_DIM)
             if y >= body_top + body_h and top + 1 < len(rows):
-                _put(scr, h - 2, w - 12, " ▼ mehr ", curses.A_DIM)
-            count = f" {sum(sel)}/{len(sel)} gewaehlt │ "
-            helps = ("↑↓ j k  PgUp/PgDn  Leertaste=an/aus  a=alle n=keine "
-                     "i=invertieren c=Kategorie  Enter=OK  q/Esc=Abbruch",
-                     "Leer=an/aus a=alle n=keine i=inv c=Kat. Enter=OK q=Abbr.")
+                _put(scr, h - 2, w - 12, " ▼ more ", curses.A_DIM)
+            count = f" {sum(sel)}/{len(sel)} selected │ "
+            helps = ("↑↓ j k  PgUp/PgDn  Space=on/off  a=all n=none "
+                     "i=invert c=category  Enter=OK  q/Esc=cancel",
+                     "Space=on/off a=all n=none i=inv c=cat. Enter=OK q=cancel")
             help_ = helps[0] if len(count) + len(helps[0]) < w else helps[1]
             _put(scr, h - 1, 0, count + help_, curses.A_DIM)
             k = _getkey(scr)
@@ -4096,7 +4110,7 @@ def checklist(title: str, entries: list, preselect: list,
 
 
 def _fold_header(cat, count, entries, sel, is_cur, expanded):
-    """One line for a category header of the folding checklist (cat None = root 'Alle')."""
+    """One line for a category header of the folding checklist (cat None = root 'All')."""
     idx = [i for i, e in enumerate(entries) if cat is None or e["category"] == cat]
     n_sel = sum(sel[i] for i in idx)
     box = "[x]" if n_sel == len(idx) else ("[-]" if n_sel else "[ ]")
@@ -4105,8 +4119,8 @@ def _fold_header(cat, count, entries, sel, is_cur, expanded):
         names[entries[i]["program"]] = names.get(entries[i]["program"], 0) + 1
     summary = ", ".join(f"{n} ×{c}" if c > 1 else n for n, c in names.items())
     arrow = "▾" if expanded else "▸"
-    label = "Alle Programme" if cat is None else CAT_LABEL[cat]
-    text = f"{arrow} {box} {label} ({n_sel}/{count} gewaehlt)"
+    label = "All programs" if cat is None else CAT_LABEL[cat]
+    text = f"{arrow} {box} {label} ({n_sel}/{count} selected)"
     if cat is not None and not expanded and summary:
         text += f"  – {summary}"
     attr = _cp(1) | curses.A_BOLD
@@ -4116,18 +4130,18 @@ def _fold_header(cat, count, entries, sel, is_cur, expanded):
 
 
 FOLD_LEGEND = (
-    ("↑↓ bewegen   → aufklappen   ← zuklappen   Leertaste an/aus "
-     "(auf Kategorie oder \"Alle\": ganze Gruppe)   Enter OK   q/Esc Abbruch",
-     "↑↓ bewegen  → auf  ← zu  Leertaste an/aus  Enter OK  q Abbruch"),
-    ("Kurztasten:  a alle an   n alle ab   i Auswahl umkehren   "
-     "z alle Kategorien auf/zu",
-     "a alle an  n alle ab  i umkehren  z alle auf/zu"),
+    ("↑↓ move   → unfold   ← fold   Space on/off "
+     "(on a category or \"All\": whole group)   Enter OK   q/Esc cancel",
+     "↑↓ move  → unfold  ← fold  Space on/off  Enter OK  q cancel"),
+    ("Shortcuts:  a all on   n all off   i invert selection   "
+     "z unfold/fold all categories",
+     "a all on  n all off  i invert  z unfold/fold all"),
 )
 
 
 def checklist_folding(title: str, entries: list, preselect: list,
                       running: set | None = None) -> list | None:
-    """Checklist as a tree: root "Alle Programme" -> categories -> programs. Categories
+    """Checklist as a tree: root "All programs" -> categories -> programs. Categories
     start folded (overview first); a single category starts unfolded.
     Up / Down move, Right unfolds, Left folds (on the root: all categories), Space selects /
     deselects (on a category or the root: the whole group). Short keys: a all on, n all
@@ -4204,7 +4218,7 @@ def checklist_folding(title: str, entries: list, preselect: list,
             _title(scr, title, w)
             body_top, body_h = 2, h - 5             # two legend lines at the bottom
             if body_h < 4 or w < 40:
-                _put(scr, 2, 0, "Terminal zu klein (mind. 40x9).")
+                _put(scr, 2, 0, "Terminal too small (at least 40x9).")
                 if _getkey(scr) in (ord("q"), 27):
                     return None
                 continue
@@ -4231,10 +4245,10 @@ def checklist_folding(title: str, entries: list, preselect: list,
                     _put(scr, y, x, text.ljust(w - x - 1), attr)   # full width: no rests
                     y += 1
             if top > 0:
-                _put(scr, 1, w - 12, " ▲ mehr ", curses.A_DIM)
+                _put(scr, 1, w - 12, " ▲ more ", curses.A_DIM)
             if y >= body_top + body_h and top + 1 < len(rows):
-                _put(scr, h - 3, w - 12, " ▼ mehr ", curses.A_DIM)
-            counter = f" {sum(sel)}/{len(sel)} gewaehlt │ "
+                _put(scr, h - 3, w - 12, " ▼ more ", curses.A_DIM)
+            counter = f" {sum(sel)}/{len(sel)} selected │ "
             for n, (long_, short) in enumerate(FOLD_LEGEND):
                 lead = counter if n == 0 else " " * len(counter)
                 text = long_ if len(lead) + len(long_) < w else short
@@ -4293,7 +4307,7 @@ def checklist_folding(title: str, entries: list, preselect: list,
 
 
 def scope_count(n: int, total: int | None) -> str:
-    """'(5)' or, with total (restore): '(5 von 16 – 11 laufen bereits)'.
+    """'(5)' or, with total (restore): '(5 of 16 – 11 running already)'.
 
     Args:
         n: Entries offered.
@@ -4305,19 +4319,19 @@ def scope_count(n: int, total: int | None) -> str:
     if total is None:
         return f"({n})"
     running = total - n
-    return f"({n} von {total}" + (f" – {running} laufen bereits)" if running else ")")
+    return f"({n} of {total}" + (f" – {running} running already)" if running else ")")
 
 
 def choose_scope(title: str, verb: str, items: list, info: list,
                  extra: str | None = None, total: list | None = None):
     """Menu: all / checklist / one category / [extra] / cancel.
-    total (restore): all snapshot entries - the counts then show "n von m" and how many
+    total (restore): all snapshot entries - the counts then show "n of m" and how many
     of them are already running.
     Returns a list of entries, "checklist", "extra" or None (cancel).
 
     Args:
         title: Title of the menu.
-        verb: Verb of the first option ("starten", "beenden").
+        verb: Verb of the first option ("Start", "Terminate").
         items: Entries offered.
         info: Lines shown above the options.
         extra: Optional additional option.
@@ -4329,16 +4343,16 @@ def choose_scope(title: str, verb: str, items: list, info: list,
     by = {c: [e for e in items if e["category"] == c] for c in CAT_ORDER}
     tot = None if total is None else {c: sum(e["category"] == c for e in total)
                                       for c in CAT_ORDER}
-    opts = [f"Alle {verb} {scope_count(len(items), None if total is None else len(total))}",
-            "Auswahl treffen … (Checkliste)"]
-    opts += [f"Nur {CAT_SHORT[c]} {scope_count(len(by[c]), None if tot is None else tot[c])}"
+    opts = [f"{verb} all {scope_count(len(items), None if total is None else len(total))}",
+            "Choose … (checklist)"]
+    opts += [f"Only {CAT_SHORT[c]} {scope_count(len(by[c]), None if tot is None else tot[c])}"
              for c in CAT_ORDER]
     if extra:
         opts.append(extra)
-    opts.append("Abbrechen")
+    opts.append("Cancel")
     idx = menu(title, opts, info)
     log.info("%s: menu %s -> %s", title, " | ".join(opts),
-             "Abbruch" if idx is None else opts[idx])
+             "cancel" if idx is None else opts[idx])
     if idx is None or idx == len(opts) - 1:
         return None
     if idx == 0:
@@ -4361,9 +4375,9 @@ def choose_programs(entries: list) -> None:
     while True:
         progs = load_programs()
         opts = [f"{label}: {program_label(progs.get(s), all_apps)}"
-                for s, label in SLOT_LABEL.items()] + ["Zurueck"]
-        idx = menu("Programme waehlen", opts,
-                   info=["Gilt fuer das Oeffnen beim Wiederherstellen. Gespeichert in:",
+                for s, label in SLOT_LABEL.items()] + ["Back"]
+        idx = menu("Choose programs", opts,
+                   info=["Used to open the files when restoring. Stored in:",
                          str(PROGRAMS_FILE)])
         if idx is None or idx == len(opts) - 1:
             return
@@ -4372,12 +4386,12 @@ def choose_programs(entries: list) -> None:
         files = [f for e in entries if e["category"] == cat for f in e["files"]]
         mimes = [mime_of(f) for f in files] or SLOT_FALLBACK_MIMES[slot]
         handlers = handlers_for(mimes, apps)
-        choices = ["Wie aufgezeichnet (Originalprogramm)"]
-        choices += [f"{app['name']}  ({app['id']}, oeffnet {n}/{len(mimes)})"
+        choices = ["As recorded (original program)"]
+        choices += [f"{app['name']}  ({app['id']}, opens {n}/{len(mimes)})"
                     for app, n in handlers]
-        info = [f"{SLOT_LABEL[slot]}: {len(files)} Datei(en) im Snapshot, "
-                f"{len(handlers)} passende Programme installiert"]
-        pick = menu(f"Programm fuer {SLOT_LABEL[slot]}", choices, info)
+        info = [f"{SLOT_LABEL[slot]}: {len(files)} file(s) in the snapshot, "
+                f"{len(handlers)} matching program(s) installed"]
+        pick = menu(f"Program for {SLOT_LABEL[slot].lower()}", choices, info)
         if pick is None:
             continue
         if pick == 0:
@@ -4399,7 +4413,7 @@ def pick_snapshot(spec: str | None) -> Path | None:
     """
     snaps = list_snapshots()
     if not snaps:
-        print(f"Keine Snapshots vorhanden in {SNAP_DIR}")
+        print(f"No snapshots in {SNAP_DIR}")
         return None
     if spec:
         if spec == "latest":
@@ -4409,11 +4423,11 @@ def pick_snapshot(spec: str | None) -> Path | None:
         cand = p if p.is_file() else SNAP_DIR / name
         if cand.is_file():
             return cand
-        print(f"Snapshot nicht gefunden: {spec}")
+        print(f"Snapshot not found: {spec}")
         return None
     if len(snaps) == 1:
         return snaps[0]
-    idx = menu("Snapshot waehlen (neuester oben)", [snapshot_title(s) for s in snaps],
+    idx = menu("Choose a snapshot (newest first)", [snapshot_title(s) for s in snaps],
                info=[f"{len(snaps)} Snapshots in {SNAP_DIR}"])
     return None if idx is None else snaps[idx]
 
@@ -4422,7 +4436,7 @@ def _load_or_report(path: Path) -> dict | None:
     try:
         return load_snapshot(path)
     except (OSError, json.JSONDecodeError) as exc:
-        print(f"Snapshot unlesbar: {path}: {exc}")
+        print(f"Snapshot unreadable: {path}: {exc}")
         return None
 
 
@@ -4447,55 +4461,55 @@ def cmd_save(cfg, label: str | None, interactive: bool, kill_after: bool = False
         Exit code.
     """
     entries = build_entries(cfg)
-    print(f"Erfasst: {len(entries)} Eintraege  [{_counts(entries)}]")
+    print(f"Recorded: {len(entries)} entries  [{_counts(entries)}]")
     if not entries:
-        print("Nichts zu speichern.")
+        print("Nothing to save.")
         return 0
     if CAPTURE_WARNING:
         print(CAPTURE_WARNING)
-        if interactive and not _ask_yes("Trotzdem speichern?"):
-            print("Nicht gespeichert - spaeter erneut versuchen.")
+        if interactive and not _ask_yes("Save anyway?"):
+            print("Not saved - try again later.")
             return 1
     if interactive:
-        title = "Aufnahme – abwaehlen, was NICHT gespeichert werden soll"
+        title = "Save – deselect what should NOT be saved"
         chosen = checklist(title, entries, [True] * len(entries))
         if chosen is None:
-            print("Abgebrochen, nichts gespeichert.")
+            print("Cancelled, nothing saved.")
             return 1
         if not chosen:
-            print("Keine Auswahl, nichts gespeichert.")
+            print("Nothing selected, nothing saved.")
             return 1
         entries = chosen
         if label is None:
-            label = input("Optionale Bezeichnung (Enter = keine): ").strip()
+            label = input("Optional label (Enter = none): ").strip()
     annotate_browser_sessions(entries)
     source = assign_order(entries)
     if source:
         n = sum(1 for e in entries if "order" in e)
-        print(f"Alt-Tab-Reihenfolge: {n} Fenster - "
-              + ("vom Mitschreiber (session-snap watch)" if source == "watch" else
-                 "Mitschreiber laeuft nicht: Reihenfolge des Oeffnens, aktives Fenster vorne"))
+        print(f"Alt-Tab order: {n} window(s) - "
+              + ("from the watcher (session-snap watch)" if source == "watch" else
+                 "watcher not running: order of opening, active window in front"))
     path = save_snapshot(entries, label or "", source)
-    print(f"Gespeichert: {path}  ({len(entries)} Eintraege)")
+    print(f"Saved: {path}  ({len(entries)} entries)")
     if not kill_after:
         return 0
     targets, protected = kill_targets(cfg, entries)
     _report_protected(protected)
     if not targets:
-        print("Keine laufenden Programme zu beenden.")
+        print("No running programs to terminate.")
         return 0
-    if interactive and not _ask_yes(f"{len(targets)} gespeicherte(s) Programm(e) jetzt beenden?"):
-        print("Nicht beendet.")
+    if interactive and not _ask_yes(f"Terminate {len(targets)} saved program(s) now?"):
+        print("Not terminated.")
         return 0
     confirm = _ask_yes if interactive else None
-    with Overlay("Beenden", cfg["overlay"]):
+    with Overlay("Terminate", cfg["overlay"]):
         return terminate(targets, cfg["kill_timeout"], force, confirm_force=confirm,
                          relaunch=relaunch)
 
 
 def _order_label(data: dict) -> str:
-    return {"watch": "vom Mitschreiber", "creation": "Reihenfolge des Oeffnens"}.get(
-        data.get("order_source", ""), "unbekannt")
+    return {"watch": "from the watcher", "creation": "order of opening"}.get(
+        data.get("order_source", ""), "unknown")
 
 
 def choose_order(data: dict, mode: str | None, interactive: bool) -> str:
@@ -4515,32 +4529,32 @@ def choose_order(data: dict, mode: str | None, interactive: bool) -> str:
         return mode
     if not interactive:
         return "saved"
-    idx = menu("Alt-Tab-Reihenfolge", [
-        f"Wie beim Speichern ({_order_label(data)})",
-        "Nicht aendern (neu gestartete Fenster vorne)"],
-        ["In welcher Reihenfolge sollen die Fenster im Fensterwechsler (Alt-Tab) stehen?",
-         "Fenster, die nicht im Snapshot stehen, bleiben dahinter."])
+    idx = menu("Alt-Tab order", [
+        f"As when saved ({_order_label(data)})",
+        "Do not change (windows started now in front)"],
+        ["In which order should the windows appear in the window switcher (Alt-Tab)?",
+         "Windows that are not in the snapshot stay behind them."])
     return "keep" if idx == 1 else "saved"
 
 
 def _apply_order(entries: list, timeout: float, dry_run: bool) -> None:
     n = sum(1 for e in entries if "order" in e)
     if dry_run:
-        print(f"DRY-RUN  danach Alt-Tab-Reihenfolge wie beim Speichern: {n} Fenster")
+        print(f"DRY-RUN  then Alt-Tab order as when saved: {n} window(s)")
         return
-    busy(f"Alt-Tab-Reihenfolge: {n} Fenster ordnen")
+    busy(f"Alt-Tab order: arranging {n} window(s)")
     try:
         done = reorder_windows(entries, timeout)
     except (WaylandError, OSError) as exc:
-        print(f"Hinweis: Reihenfolge nicht hergestellt - {exc}")
+        print(f"Note: order not restored - {exc}")
         log.info("reorder unavailable: %s", exc)
         return
-    print(f"Alt-Tab-Reihenfolge wie beim Speichern: {len(done)} von {n} Fenstern geordnet")
+    print(f"Alt-Tab order as when saved: {len(done)} of {n} window(s) arranged")
     log.info("reordered %d of %d windows", len(done), n)
 
 
 def _window_modes_info(cfg, enabled: bool = True) -> str:
-    """'Vollbild: Bilder; maximiert: Videos' (fullscreen wins over maximize)."""
+    """'fullscreen: images; maximized: videos' (fullscreen wins over maximize)."""
     full = cfg["fullscreen"] if enabled else set()
     mx = (cfg["maximize"] - full) if enabled else set()
 
@@ -4551,10 +4565,10 @@ def _window_modes_info(cfg, enabled: bool = True) -> str:
             cats (set): Category keys.
 
         Returns:
-            str: Comma-separated names, or "nichts".
+            str: Comma-separated names, or "nothing".
         """
-        return ", ".join(CAT_SHORT[c] for c in CAT_ORDER if c in cats) or "nichts"
-    return f"Vollbild: {names(full)}; maximiert: {names(mx)}"
+        return ", ".join(CAT_SHORT[c] for c in CAT_ORDER if c in cats) or "nothing"
+    return f"fullscreen: {names(full)}; maximized: {names(mx)}"
 
 
 def running_signatures(cfg) -> set:
@@ -4603,7 +4617,7 @@ def cmd_restore(cfg, spec: str | None, start_all: bool, dry_run: bool,
         return 1
     entries = data.get("entries", [])
     if not entries:
-        print("Snapshot ist leer.")
+        print("The snapshot is empty.")
         return 0
     running = running_signatures(cfg)
     pending = [e for e in entries if signature(e) not in running]
@@ -4615,30 +4629,30 @@ def cmd_restore(cfg, spec: str | None, start_all: bool, dry_run: bool,
             progs = dict(load_programs(), **(overrides or {}))
             labels = ", ".join(f"{label} -> {program_label(progs.get(s))}"
                                for s, label in SLOT_LABEL.items())
-            info = [_snap_info(path, data), f"Inhalt: {_counts(entries)}",
-                    f"Bereits laufend (werden standardmaessig nicht erneut gestartet): "
+            info = [_snap_info(path, data), f"Content: {_counts(entries)}",
+                    f"Running already (not started again by default): "
                     f"{len(entries) - len(pending)}",
-                    f"Programme: {labels}",
-                    "Videos starten " + ("pausiert (--play: sofort abspielen)"
-                                         if player_opts else "sofort (--play)")
+                    f"Programs: {labels}",
+                    "Videos start " + ("paused (--play: play at once)"
+                                       if player_opts else "playing (--play)")
                     + "; " + _window_modes_info(cfg, maximize)]
-            chosen = choose_scope("Wiederherstellen", "starten", pending, info,
-                                  extra="Programme fuer Videos/Bilder waehlen …",
+            chosen = choose_scope("Restore", "Start", pending, info,
+                                  extra="Choose programs for videos/images …",
                                   total=entries)
             if chosen != "extra":
                 break
             choose_programs(entries)
         if chosen == "checklist":
             pre = [signature(e) not in running for e in entries]
-            chosen = checklist(f"Starten – {path.name}", entries, pre, running,
+            chosen = checklist(f"Start – {path.name}", entries, pre, running,
                                foldable=True)
         if chosen is None:
-            print("Abgebrochen.")
+            print("Cancelled.")
             return 1
     ask = sys.stdin.isatty() and not start_all and not order
     mode = choose_order(data, order or (None if ask else cfg["order"]), ask)
     if not chosen:
-        print("Nichts zu starten.")
+        print("Nothing to start.")
         if mode == "saved":
             _apply_order(entries, cfg["maximize_timeout"], dry_run)
         return 0
@@ -4651,7 +4665,7 @@ def cmd_restore(cfg, spec: str | None, start_all: bool, dry_run: bool,
     if maximize and CAT_IMG in cfg["fullscreen"]:   # e.g. eog --fullscreen (own mode)
         chosen = apply_player_options(chosen, cfg["player_options"], {CAT_IMG})
     for w in warnings:
-        print(f"Warnung: {w}")
+        print(f"Warning: {w}")
     if mode == "saved":   # start in the recorded order, too (helps even without COSMIC)
         chosen = sorted(chosen, key=lambda e: e.get("order", -1))
     # a browser restoring its session must START first - an app window started before it
@@ -4659,7 +4673,7 @@ def cmd_restore(cfg, spec: str | None, start_all: bool, dry_run: bool,
     chosen = ([e for e in chosen if "--restore-last-session" in e["cmd"]]
               + [e for e in chosen if "--restore-last-session" not in e["cmd"]])
     log.info("restore from %s: %d entries%s", path, len(chosen), " (dry-run)" if dry_run else "")
-    with Overlay("Wiederherstellen", cfg["overlay"] and not dry_run):
+    with Overlay("Restore", cfg["overlay"] and not dry_run):
         rc = run_launches(chosen, cfg["delay"], dry_run,
                           cfg["maximize"] if maximize else set(), cfg["maximize_timeout"],
                           cfg["fullscreen"] if maximize else set())
@@ -4672,8 +4686,8 @@ def cmd_restore(cfg, spec: str | None, start_all: bool, dry_run: bool,
 
 def _report_protected(protected: list) -> None:
     for t in protected:
-        print(f"Geschuetzt, wird nicht beendet: {t['program']} (PID {t['pid']}) "
-              f"- {t.get('protect') or 'geschuetzt'}")
+        print(f"Protected, not terminated: {t['program']} (PID {t['pid']}) "
+              f"- {t.get('protect') or 'protected'}")
 
 
 def collateral(targets: list, current: list) -> list:
@@ -4697,8 +4711,8 @@ def collateral(targets: list, current: list) -> list:
             names = ", ".join(_uniq(os.path.basename(e["files"][0]) if e["files"]
                                     else e["program"] for e in others)[:3])
             more = f" (+{len(others) - 3})" if len(others) > 3 else ""
-            out.append(f"{t['program']} (PID {t['pid']}) schliesst auch {len(others)} "
-                       f"weitere(s): {names}{more}")
+            out.append(f"{t['program']} (PID {t['pid']}) also closes {len(others)} "
+                       f"other(s): {names}{more}")
     return out
 
 
@@ -4904,11 +4918,11 @@ def _live_choice(extra: list, cats: set) -> int | None:
         0 = save a new snapshot, then terminate all; 1 = only the snapshot's entries;
         None = cancel.
     """
-    what = " und ".join(CAT_SHORT[c] for c in CAT_ORDER if c in cats)
-    idx = menu("Beenden – mehr offen als im Snapshot",
-               [f"Erst neuen Snapshot speichern, dann alle offenen {what} beenden",
-                "Nur die Eintraege aus dem Snapshot beenden", "Abbrechen"],
-               [f"Offen, aber nicht im Snapshot: {len(extra)}  [{_counts(extra)}]"])
+    what = " and ".join(CAT_SHORT[c] for c in CAT_ORDER if c in cats)
+    idx = menu("Terminate – more open than in the snapshot",
+               [f"Save a new snapshot first, then terminate all open {what}",
+                "Terminate only the entries of the snapshot", "Cancel"],
+               [f"Open, but not in the snapshot: {len(extra)}  [{_counts(extra)}]"])
     log.info("kill: %d open entries not in the snapshot -> %s", len(extra), idx)
     return None if idx in (None, 2) else idx
 
@@ -4949,7 +4963,7 @@ def cmd_kill(cfg: dict, spec: str | None, kill_all: bool, force: bool, timeout: 
     targets, protected = kill_targets(cfg, snap_entries, current)
     _report_protected(protected)
     if not targets:
-        print("Keine laufenden Programme aus diesem Snapshot gefunden.")
+        print("No running programs of this snapshot found.")
         if CAPTURE_WARNING:
             print(CAPTURE_WARNING)
         return 0
@@ -4959,22 +4973,22 @@ def cmd_kill(cfg: dict, spec: str | None, kill_all: bool, force: bool, timeout: 
         n_procs = len(targets)
         targets = split_images(targets)
         info = [_snap_info(path, data),
-                f"Laufende Programme aus diesem Snapshot: {n_procs}",
-                "Beenden erfolgt mit SIGTERM (Programme duerfen sauber schliessen)."]
+                f"Running programs of this snapshot: {n_procs}",
+                "Terminating sends SIGTERM (programs may close cleanly)."]
         imgs = [t for t in targets if t["category"] == CAT_IMG]
         if imgs:
             info.append(f"Images are listed one by one: {len(imgs)} images in "
                         f"{len({t['pid'] for t in imgs})} viewer process(es)")
         if apps and relaunch:
-            info.append(f"App-Fenster, die danach neu gestartet werden: {', '.join(apps)}")
+            info.append(f"App windows started again afterwards: {', '.join(apps)}")
         if CAPTURE_WARNING:
             info.append(CAPTURE_WARNING)
-        chosen = choose_scope("Beenden", "beenden", targets, info)
+        chosen = choose_scope("Terminate", "Terminate", targets, info)
         if chosen == "checklist":
-            chosen = checklist(f"Beenden – {path.name}", targets, [True] * len(targets),
+            chosen = checklist(f"Terminate – {path.name}", targets, [True] * len(targets),
                                foldable=True)
         if chosen is None:
-            print("Abgebrochen.")
+            print("Cancelled.")
             return 1
         targets = chosen
         cats = {t["category"] for t in targets}
@@ -4985,15 +4999,15 @@ def cmd_kill(cfg: dict, spec: str | None, kill_all: bool, force: bool, timeout: 
         if extra and targets:
             choice = _live_choice(extra, cats)
             if choice is None:
-                print("Abgebrochen.")
+                print("Cancelled.")
                 return 1
             if choice == 0:
-                saved = save_snapshot(current, "vor dem Beenden", assign_order(current))
-                print(f"Gespeichert: {saved}  ({len(current)} Eintraege)")
+                saved = save_snapshot(current, "before terminating", assign_order(current))
+                print(f"Saved: {saved}  ({len(current)} entries)")
                 targets, _prot = kill_targets(
                     cfg, [e for e in current if e["category"] in cats], current)
     if not targets:
-        print("Nichts zu beenden.")
+        print("Nothing to terminate.")
         return 0
     cats = {t["category"] for t in targets}
     targets, windows = plan_images(targets, current)
@@ -5010,15 +5024,15 @@ def cmd_kill(cfg: dict, spec: str | None, kill_all: bool, force: bool, timeout: 
     browsers = browser_targets(targets, cats)
     for line in side:
         print("  " + line)
-    if side and interactive and not dry_run and not _ask_yes("Trotzdem beenden?"):
-        print("Abgebrochen.")
+    if side and interactive and not dry_run and not _ask_yes("Terminate anyway?"):
+        print("Cancelled.")
         return 1
     if browsers and not dry_run:
         names = ", ".join(f"{t['program']} (PID {t['pid']})" for t in browsers)
-        print(f"Dabei wird ein Browser beendet: {names}")
-        if not interactive or not _ask_yes("Browser wirklich beenden?"):
+        print(f"This terminates a browser: {names}")
+        if not interactive or not _ask_yes("Really terminate the browser?"):
             targets = [t for t in targets if t not in browsers]
-            print("Browser bleiben offen.")
+            print("Browsers stay open.")
     log.info("kill from %s: %d processes, %d viewers with single image windows%s", path,
              len(targets), len(windows), " (dry-run)" if dry_run else "")
     confirm = _ask_yes if interactive else None
@@ -5026,7 +5040,7 @@ def cmd_kill(cfg: dict, spec: str | None, kill_all: bool, force: bool, timeout: 
     code = close_image_windows(windows, wait, dry_run) if windows else 0
     if not targets:
         return code
-    with Overlay("Beenden", cfg["overlay"] and not dry_run):
+    with Overlay("Terminate", cfg["overlay"] and not dry_run):
         return max(code, terminate(targets, wait, force, dry_run, confirm_force=confirm,
                                    relaunch=relaunch))
 
@@ -5039,9 +5053,9 @@ def cmd_list() -> int:
     """
     snaps = list_snapshots()
     if not snaps:
-        print(f"Keine Snapshots in {SNAP_DIR}")
+        print(f"No snapshots in {SNAP_DIR}")
         return 0
-    print(f"Snapshots in {SNAP_DIR} (neuester zuerst):")
+    print(f"Snapshots in {SNAP_DIR} (newest first):")
     for s in snaps:
         print(f"  {s.name:<40} {snapshot_title(s)}")
     return 0
@@ -5062,37 +5076,37 @@ def cmd_manage(ask=None, read=None) -> int:
     archived = False
     while True:
         snaps = list_archived() if archived else list_snapshots()
-        where = "Archiv" if archived else "Snapshots"
+        where = "Archive" if archived else "Snapshots"
         opts = [snapshot_title(s) for s in snaps]
-        switch = ("→ Zurueck zu den Snapshots" if archived
-                  else f"→ Archiv anzeigen ({len(list_archived())})")
-        idx = menu(f"Snapshots verwalten – {where}", opts + [switch, "Fertig"],
+        switch = ("→ Back to the snapshots" if archived
+                  else f"→ Show the archive ({len(list_archived())})")
+        idx = menu(f"Manage snapshots – {where}", opts + [switch, "Done"],
                    info=[f"{len(snaps)} in {archive_dir() if archived else SNAP_DIR}",
-                         "Snapshot waehlen, dann: umbenennen, archivieren, loeschen"])
+                         "Choose a snapshot, then: rename, archive, delete"])
         if idx is None or idx == len(opts) + 1:
             return 0
         if idx == len(opts):
             archived = not archived
             continue
         path = snaps[idx]
-        acts = (["Umbenennen", "Aus dem Archiv zurueckholen", "Loeschen", "Zurueck"] if archived
-                else ["Umbenennen", "Archivieren", "Loeschen", "Zurueck"])
+        acts = (["Rename", "Bring back from the archive", "Delete", "Back"] if archived
+                else ["Rename", "Archive", "Delete", "Back"])
         act = menu(f"{path.name}", acts, info=[snapshot_title(path)])
         if act is None or act == 3:
             continue
         try:
             if act == 0:
-                label = read("Neue Bezeichnung (Enter = keine): ").strip()
+                label = read("New label (Enter = none): ").strip()
                 rename_snapshot(path, label)
-                print(f"Umbenannt: {path.name}  «{label}»")
+                print(f"Renamed: {path.name}  «{label}»")
             elif act == 1:
                 dest = move_snapshot(path, not archived)
-                print(f"{'Zurueckgeholt' if archived else 'Archiviert'}: {dest}")
-            elif act == 2 and ask(f"{path.name} endgueltig loeschen?"):
+                print(f"{'Brought back' if archived else 'Archived'}: {dest}")
+            elif act == 2 and ask(f"Delete {path.name} for good?"):
                 delete_snapshot(path)
-                print(f"Geloescht: {path.name}")
+                print(f"Deleted: {path.name}")
         except (OSError, json.JSONDecodeError, EOFError) as exc:
-            print(f"Fehler: {exc}")
+            print(f"Error: {exc}")
 
 
 def cmd_show(spec: str | None) -> int:
@@ -5108,8 +5122,8 @@ def cmd_show(spec: str | None) -> int:
     data = _load_or_report(path) if path else None
     if path is None or data is None:
         return 1
-    print(f"# {path}\n# erstellt {data.get('created')}  "
-          f"Sitzung {data.get('session_type')}/{data.get('desktop')}")
+    print(f"# {path}\n# created {data.get('created')}  "
+          f"session {data.get('session_type')}/{data.get('desktop')}")
     for cat in CAT_ORDER:
         items = [e for e in data.get("entries", []) if e["category"] == cat]
         if not items:
@@ -5118,19 +5132,19 @@ def cmd_show(spec: str | None) -> int:
         for e in items:
             print(f"  {e['program']} (PID {e.get('pid')})")
             for f in e["files"]:
-                print(f"      Datei:  {f}{'' if os.path.exists(f) else '  [FEHLT]'}")
-            print(f"      Befehl: {shlex.join(e['cmd'])}")
+                print(f"      File:    {f}{'' if os.path.exists(f) else '  [MISSING]'}")
+            print(f"      Command: {shlex.join(e['cmd'])}")
             if e.get("argv") and e["argv"] != e["cmd"]:
                 print(f"      Original: {shlex.join(e['argv'])}")
             if e.get("found_via"):
-                print(f"      Gefunden ueber: {e['found_via']}")
+                print(f"      Found via: {e['found_via']}")
             if "env" in e:
                 now = {k: v for k, v in os.environ.items() if is_look_var(k)}
                 diff = sorted(k for k in set(now) | set(e["env"]) if now.get(k) != e["env"].get(k))
-                print("      Umgebung: wie beim Speichern"
-                      + (f" (weicht vom Terminal ab: {', '.join(diff)})" if diff else ""))
+                print("      Environment: as when saved"
+                      + (f" (differs from the terminal: {', '.join(diff)})" if diff else ""))
             if e.get("launched_from") or e.get("launched_via"):
-                print(f"      Gestartet ueber: {e.get('launched_from') or '?'} "
+                print(f"      Started via: {e.get('launched_from') or '?'} "
                       f"({e.get('launched_via')})")
     return 0
 
@@ -5157,13 +5171,13 @@ def cmd_programs(video: str | None, image: str | None, reset: bool) -> int:
         save_programs(progs)
     all_apps = desktop_apps(include_hidden=True)
     apps = desktop_apps()
-    print(f"Einstellungen ({PROGRAMS_FILE}):")
+    print(f"Settings ({PROGRAMS_FILE}):")
     for slot, label in SLOT_LABEL.items():
         print(f"  {label:<7} {program_label(progs.get(slot), all_apps)}")
     for slot, mimes in SLOT_FALLBACK_MIMES.items():
-        print(f"\nInstallierte Programme fuer {SLOT_LABEL[slot]} ({', '.join(mimes)}):")
+        print(f"\nInstalled programs for {SLOT_LABEL[slot].lower()} ({', '.join(mimes)}):")
         for app, n in handlers_for(mimes, apps):
-            print(f"  {app['id']:<44} {app['name']}  (oeffnet {n}/{len(mimes)})")
+            print(f"  {app['id']:<44} {app['name']}  (opens {n}/{len(mimes)})")
     return 0
 
 
@@ -5193,38 +5207,38 @@ def cmd_diagnose(cfg) -> int:
     ids = {a["id"] for a in desktop_apps(include_hidden=True)}
     known = cfg["video_players"] | cfg["image_viewers"] | BROWSER_NAMES
     n = 0
-    print(f"session-snap {VERSION} diagnose - Sitzung {os.environ.get('XDG_SESSION_TYPE', '?')}"
+    print(f"session-snap {VERSION} diagnose - session {os.environ.get('XDG_SESSION_TYPE', '?')}"
           f"/{os.environ.get('XDG_CURRENT_DESKTOP', '?')}")
     look = [f"{k}={os.environ[k]}" for k in LOOK_VARS if k in os.environ]
-    print(f"Darstellung (session-snap selbst): {' '.join(look) if look else '-'}")
+    print(f"Look (session-snap itself): {' '.join(look) if look else '-'}")
     ref = session_look_env()
     if ref:
         mine = {k: v for k, v in os.environ.items() if is_look_var(k)}
         diff = sorted(k for k in set(mine) | set(ref[2]) if mine.get(k) != ref[2].get(k))
-        print(f"Desktop-Sitzung (Vorlage fuer Darstellung): {ref[0]} PID {ref[1]}")
+        print(f"Desktop session (template for the look): {ref[0]} PID {ref[1]}")
         for k in diff:
-            print(f"    {k}: Sitzung={ref[2].get(k, '(nicht gesetzt)')}  "
-                  f"Terminal={mine.get(k, '(nicht gesetzt)')}")
+            print(f"    {k}: session={ref[2].get(k, '(not set)')}  "
+                  f"terminal={mine.get(k, '(not set)')}")
         if not diff:
-            print("    keine Abweichung zum Terminal")
+            print("    no difference to the terminal")
     else:
-        print("Desktop-Sitzung (Vorlage fuer Darstellung): nicht gefunden")
+        print("Desktop session (template for the look): not found")
     for key in ("color-scheme", "gtk-theme"):
         try:
             r = subprocess.run(["gsettings", "get", "org.gnome.desktop.interface", key],
                                capture_output=True, text=True, timeout=5, check=False)
             val = r.stdout.strip() or r.stderr.strip()
         except (OSError, subprocess.TimeoutExpired) as exc:
-            val = f"nicht abfragbar ({exc.__class__.__name__})"
+            val = f"cannot be queried ({exc.__class__.__name__})"
         print(f"gsettings org.gnome.desktop.interface {key}: {val}")
-    print(f"Mitschreiber (Alt-Tab-Reihenfolge): "
-          f"{'laeuft, PID ' + str(watch_pid()) if watcher_alive() else 'laeuft NICHT'}; "
-          f"Autostart: {'ja' if autostart_file().exists() else 'nein'}")
+    print(f"Watcher (Alt-Tab order): "
+          f"{'running, PID ' + str(watch_pid()) if watcher_alive() else 'NOT running'}; "
+          f"autostart: {'yes' if autostart_file().exists() else 'no'}")
     wins = list_windows()
     if wins is None:
-        print("Fensterliste (COSMIC): nicht verfuegbar")
+        print("Window list (COSMIC): not available")
     else:
-        print(f"Fensterliste (COSMIC): {len(wins)} Fenster")
+        print(f"Window list (COSMIC): {len(wins)} window(s)")
         for a, t in wins:
             print(f"    {a or '?'}: {t}")
     for pid in sorted(procs):
@@ -5239,31 +5253,31 @@ def cmd_diagnose(cfg) -> int:
         print(f"\n[{n}] PID {pid}  exe={q.exe or '?'}  flatpak={q.flatpak_id or '-'}")
         print(f"    argv:    {shlex.join(q.argv)}")
         print(f"    cwd:     {q.cwd or '?'}")
-        print(f"    offen:   {', '.join(media) if media else '-'}")
-        print(f"    Starter: {origin or '-'}  ({via or 'nicht ermittelbar'})")
+        print(f"    open:    {', '.join(media) if media else '-'}")
+        print(f"    Starter: {origin or '-'}  ({via or 'unknown'})")
         env = _read_environ(pid)
         look = [f"{k}={env[k]}" for k in LOOK_VARS if k in env]
-        print(f"    Darstellung: {' '.join(look) if look else '-'}")
+        print(f"    Look: {' '.join(look) if look else '-'}")
         if pid in by_pid:
             for e in by_pid[pid]:
-                print(f"    ERFASST als {CAT_LABEL[e['category']]}: {shlex.join(e['cmd'])}")
+                print(f"    RECORDED as {CAT_LABEL[e['category']]}: {shlex.join(e['cmd'])}")
                 if e.get("found_via"):
-                    print(f"        gefunden ueber {e['found_via']}")
+                    print(f"        found via {e['found_via']}")
             continue
         parent = procs.get(q.ppid)
         if parent and q.exe and parent.exe == q.exe:
-            why = f"Kindprozess von PID {q.ppid} mit gleichem Programm"
+            why = f"child process of PID {q.ppid} with the same program"
         elif _match_any(q.names, cfg["exclude"]):
-            why = "passt auf ein exclude-Muster"
+            why = "matches an exclude pattern"
         elif not q.names - GENERIC_NAMES:
-            why = "Interpreter/Starter ohne eigenen Programmnamen"
+            why = "interpreter/launcher without its own program name"
         elif not q.names & desk:
-            why = "kein sichtbarer .desktop-Eintrag (include/video_players/image_viewers)"
+            why = "no visible .desktop entry (include/video_players/image_viewers)"
         else:
-            why = "keine Regel trifft zu"
-        print(f"    NICHT erfasst: {why}")
+            why = "no rule applies"
+        print(f"    NOT recorded: {why}")
     if not n:
-        print("\nKeine relevanten Prozesse gefunden.")
+        print("\nNo relevant processes found.")
     return 0
 
 
@@ -5274,11 +5288,11 @@ def cmd_config() -> int:
         Exit code.
     """
     if CONFIG_FILE.exists():
-        print(f"Konfiguration existiert bereits: {CONFIG_FILE}")
+        print(f"Configuration exists already: {CONFIG_FILE}")
         return 0
     CONFIG_FILE.parent.mkdir(parents=True, exist_ok=True)
     CONFIG_FILE.write_text(CONFIG_TEMPLATE, encoding="utf-8")
-    print(f"Vorlage geschrieben: {CONFIG_FILE}")
+    print(f"Template written: {CONFIG_FILE}")
     return 0
 
 
@@ -5293,14 +5307,14 @@ def interactive_menu(cfg) -> int:
     """
     while True:
         snaps = list_snapshots()
-        idx = menu("Hauptmenue",
-                   ["Aktuellen Zustand aufnehmen (Snapshot speichern)",
-                    f"Snapshot wiederherstellen ({len(snaps)} vorhanden)",
-                    "Protokollierte Programme beenden (kill)",
-                    "Snapshot-Inhalt anzeigen",
-                    "Programme fuer Videos/Bilder waehlen",
-                    "Snapshots verwalten (umbenennen, archivieren, loeschen)",
-                    "Beenden"],
+        idx = menu("Main menu",
+                   ["Record the current state (save a snapshot)",
+                    f"Restore a snapshot ({len(snaps)} available)",
+                    "Terminate the recorded programs (kill)",
+                    "Show the content of a snapshot",
+                    "Choose programs for videos/images",
+                    "Manage snapshots (rename, archive, delete)",
+                    "Quit"],
                    info=[f"Snapshots: {SNAP_DIR}"])
         if idx is None or idx == 6:
             return 0
@@ -5321,7 +5335,7 @@ def interactive_menu(cfg) -> int:
             choose_programs((data or {}).get("entries", []))
             continue
         try:
-            input("\nWeiter mit Enter …")
+            input("\nContinue with Enter …")
         except EOFError:
             return 0
 
@@ -5340,69 +5354,69 @@ def build_parser() -> argparse.ArgumentParser:
     """
     ap = argparse.ArgumentParser(
         prog="session-snap",
-        description="Offene Programme (Videos, Bilder, Browser, Sonstige) protokollieren, "
-                    "wiederherstellen und beenden.")
+        description="Record, restore and terminate open programs (videos, images, browsers, "
+                    "other programs).")
     ap.add_argument("--version", action="version", version=f"%(prog)s {VERSION}")
     sub = ap.add_subparsers(dest="cmd")
-    s = sub.add_parser("save", help="aktuellen Zustand speichern")
-    s.add_argument("-l", "--label", help="Bezeichnung des Snapshots (frei waehlbar)")
+    s = sub.add_parser("save", help="save the current state")
+    s.add_argument("-l", "--label", help="label of the snapshot (free text)")
     s.add_argument("-y", "--yes", action="store_true",
-                   help="ohne Checkliste/Rueckfrage alles speichern")
+                   help="save everything without checklist or question")
     s.add_argument("--kill", action="store_true",
-                   help="nach dem Speichern die gespeicherten Programme beenden")
+                   help="terminate the saved programs after saving")
     s.add_argument("--force", action="store_true",
-                   help="mit --kill: nicht reagierende Prozesse per SIGKILL beenden")
+                   help="with --kill: end processes that do not respond with SIGKILL")
     s.add_argument("--no-relaunch", action="store_true",
-                   help="mit --kill: App-Fenster (z. B. Claude) danach NICHT neu starten")
-    r = sub.add_parser("restore", help="Snapshot wiederherstellen")
-    r.add_argument("-s", "--snapshot", help="Dateiname, Pfad oder 'latest'")
+                   help="with --kill: do NOT start app windows (e.g. Claude) again afterwards")
+    r = sub.add_parser("restore", help="restore a snapshot")
+    r.add_argument("-s", "--snapshot", help="file name, path or 'latest'")
     r.add_argument("--all", action="store_true",
-                   help="alle (nicht laufenden) ohne Rueckfrage starten")
-    r.add_argument("--dry-run", action="store_true", help="nur anzeigen, nichts starten")
+                   help="start all (not running) entries without a question")
+    r.add_argument("--dry-run", action="store_true", help="only show, start nothing")
     r.add_argument("--video", metavar="PROG",
-                   help="Videos diesmal mit PROG oeffnen (Desktop-ID wie mpv.desktop oder Befehl)")
+                   help="open videos with PROG this time (desktop ID like mpv.desktop, or a command)")
     r.add_argument("--image", metavar="PROG",
-                   help="Bilder diesmal mit PROG oeffnen (Desktop-ID oder Befehl)")
+                   help="open images with PROG this time (desktop ID or command)")
     r.add_argument("--play", action="store_true",
-                   help="Videos sofort abspielen (keine Startoptionen wie --pause)")
+                   help="play videos at once (no start options like --pause)")
     r.add_argument("--no-maximize", action="store_true",
-                   help="Fenster nach dem Start weder maximieren noch auf Vollbild schalten")
+                   help="neither maximize the windows after the start nor switch them to fullscreen")
     r.add_argument("--order", choices=("saved", "keep"),
-                   help="Alt-Tab-Reihenfolge: saved = wie beim Speichern, keep = nicht aendern")
-    k = sub.add_parser("kill", help="laufende Programme eines Snapshots beenden")
-    k.add_argument("-s", "--snapshot", help="Dateiname, Pfad oder 'latest'")
-    k.add_argument("--all", action="store_true", help="alle ohne Rueckfrage beenden")
+                   help="Alt-Tab order: saved = as when saved, keep = do not change")
+    k = sub.add_parser("kill", help="terminate the running programs of a snapshot")
+    k.add_argument("-s", "--snapshot", help="file name, path or 'latest'")
+    k.add_argument("--all", action="store_true", help="terminate all without a question")
     k.add_argument("--force", action="store_true",
-                   help="nicht reagierende Prozesse nach der Wartezeit per SIGKILL beenden")
-    k.add_argument("--timeout", type=float, help="Wartezeit nach SIGTERM in Sekunden")
-    k.add_argument("--dry-run", action="store_true", help="nur anzeigen, nichts beenden")
+                   help="end processes that do not respond after the timeout with SIGKILL")
+    k.add_argument("--timeout", type=float, help="time to wait after SIGTERM, in seconds")
+    k.add_argument("--dry-run", action="store_true", help="only show, terminate nothing")
     k.add_argument("--no-relaunch", action="store_true",
-                   help="App-Fenster (z. B. Claude) danach NICHT neu starten")
-    sub.add_parser("list", help="Snapshots auflisten")
-    sub.add_parser("manage", help="Snapshots umbenennen, archivieren, loeschen")
-    sh = sub.add_parser("show", help="Snapshot-Inhalt ausgeben")
-    sh.add_argument("snapshot", nargs="?", help="Dateiname, Pfad oder 'latest'")
-    sub.add_parser("config", help="Konfigurationsvorlage anlegen")
-    pg = sub.add_parser("programs", help="Programme fuer Videos/Bilder anzeigen oder festlegen")
-    pg.add_argument("--video", metavar="PROG", help="Standard fuer Videos ('original' = keiner)")
-    pg.add_argument("--image", metavar="PROG", help="Standard fuer Bilder ('original' = keiner)")
-    pg.add_argument("--reset", action="store_true", help="alle Festlegungen loeschen")
-    sub.add_parser("diagnose", help="zeigen, was erkannt wird und warum (fuer Fehlerberichte)")
-    w = sub.add_parser("watch", help="Alt-Tab-Reihenfolge mitschreiben (Hintergrundprozess)")
-    w.add_argument("--stop", action="store_true", help="laufenden Mitschreiber beenden")
-    w.add_argument("--status", action="store_true", help="anzeigen, ob er laeuft")
+                   help="do NOT start app windows (e.g. Claude) again afterwards")
+    sub.add_parser("list", help="list the snapshots")
+    sub.add_parser("manage", help="rename, archive, delete snapshots")
+    sh = sub.add_parser("show", help="print the content of a snapshot")
+    sh.add_argument("snapshot", nargs="?", help="file name, path or 'latest'")
+    sub.add_parser("config", help="write a configuration template")
+    pg = sub.add_parser("programs", help="show or set the programs for videos/images")
+    pg.add_argument("--video", metavar="PROG", help="default for videos ('original' = none)")
+    pg.add_argument("--image", metavar="PROG", help="default for images ('original' = none)")
+    pg.add_argument("--reset", action="store_true", help="delete all settings")
+    sub.add_parser("diagnose", help="show what is detected and why (for bug reports)")
+    w = sub.add_parser("watch", help="record the Alt-Tab order (background process)")
+    w.add_argument("--stop", action="store_true", help="stop the running watcher")
+    w.add_argument("--status", action="store_true", help="show whether it runs")
     w.add_argument("--start", action="store_true",
-                   help="Autostart-Eintrag anlegen und im Hintergrund starten")
-    u = sub.add_parser("update", help="neuere Version installieren, dann gelieferte "
-                                      "Patch-Archive einspielen (Entwickler)")
+                   help="create the autostart entry and start in the background")
+    u = sub.add_parser("update", help="install a newer release, then apply delivered "
+                                      "patch archives (developers)")
     u.add_argument("options", nargs="*", metavar="OPTION",
-                   help="an apply-release.sh weitergereicht, z. B. --list oder -y")
-    sub.add_parser("reload", help="laufenden Mitschreiber (watch) auf die installierte "
-                                  "Version umschalten")
+                   help="passed on to apply-release.sh, e.g. --list or -y")
+    sub.add_parser("reload", help="switch the running watcher (watch) to the installed "
+                                  "release")
     de = sub.add_parser("desktop-entry",
-                        help="Eintrag mit Symbol im Anwendungsmenue anlegen (oeffnet das Menue "
-                             "im Terminal)")
-    de.add_argument("--remove", action="store_true", help="Eintrag und Symbol entfernen")
+                        help="create an entry with icon in the application menu (opens the menu "
+                             "in a terminal)")
+    de.add_argument("--remove", action="store_true", help="remove the entry and the icon")
     return ap
 
 
@@ -5424,9 +5438,9 @@ def main(argv: list | None = None) -> int:  # pylint: disable=too-many-return-st
         pass
     os.environ.setdefault("ESCDELAY", "25")  # snappy Esc key in curses
     if argv and argv[0] == "--install":
-        print("session-snap wird seit 2.0.0 mit install.sh aus einem Release-Tag installiert:\n"
+        print("Since 2.0.0 session-snap is installed with install.sh from a release tag:\n"
               "  cd ~/Projects/session-snap && ./install.sh\n"
-              "Aktualisieren: session-snap update")
+              "Update: session-snap update")
         return 2
     check_not_root()
     init_paths()
@@ -5436,7 +5450,7 @@ def main(argv: list | None = None) -> int:  # pylint: disable=too-many-return-st
     done = [] if os.environ.get("SESSION_SNAP_DIR") else migrate_layout()
     setup_logging()
     if done:
-        print("Umzug in die XDG-Ablage (einmalig):")
+        print("Move into the XDG folders (once):")
         for x in done:
             print(f"  {x}")
             log.info("migration: %s", x)

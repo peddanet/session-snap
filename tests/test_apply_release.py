@@ -8,6 +8,8 @@ program to ``~/.local/bin/session-snap``.
 from __future__ import annotations
 
 import os
+import pty
+import select
 import shutil
 import subprocess
 import tarfile
@@ -242,6 +244,45 @@ def test_merge_only_archives_chain_until_the_release(setup: dict[str, Path]) -> 
     assert not first.exists() and not second.exists()
 
 
+def test_colour_on_the_terminal_plain_text_in_the_log(setup: dict[str, Path]) -> None:
+    """On a terminal the release tools print in colour; the log of the run has no escape codes.
+
+    Args:
+        setup: Paths from the fixture.
+    """
+    archive(setup, "colour", "patch")
+    env = environment(setup)
+    env.pop("NO_COLOR")
+    master, slave = pty.openpty()
+    with subprocess.Popen(["bash", str(SCRIPT), "--repo", str(setup["repo"]),
+                           "--downloads", str(setup["downloads"]), "-y"],
+                          env=env, stdin=subprocess.DEVNULL, stdout=slave, stderr=slave) as proc:
+        os.close(slave)
+        out = b""
+        end = time.monotonic() + 120
+        while time.monotonic() < end:
+            ready, _, _ = select.select([master], [], [], 1.0)
+            if not ready:
+                if proc.poll() is not None:
+                    break
+                continue
+            try:
+                chunk = os.read(master, 65536)
+            except OSError:  # EIO: the terminal closed
+                break
+            if not chunk:
+                break
+            out += chunk
+        os.close(master)
+        assert proc.wait(timeout=30) == 0, out.decode(errors="replace")[-2000:]
+    text = out.decode(errors="replace")
+    assert "\x1b[" in text and "applied: feature/colour" in text
+    logs = sorted((setup["home"] / ".local/state/session-snap/logs").glob("apply-release_*.log"))
+    log = logs[-1].read_text(encoding="utf-8")
+    assert "\x1b[" not in log
+    assert "applied: feature/colour" in log and "PASS" in log
+
+
 def test_question_declined_keeps_the_archive(setup: dict[str, Path]) -> None:
     """Without 'j' nothing is applied and the archive stays.
 
@@ -268,7 +309,7 @@ def test_wrong_base_stops_before_any_change(setup: dict[str, Path]) -> None:
     git("commit", "-qm", "develop moved", cwd=repo)
     git("push", "-q", "origin", "develop", cwd=repo)
     result = run(setup, "-y", check=False)
-    assert result.returncode != 0 and "STOPP: develop differs from the base" in result.stdout
+    assert result.returncode != 0 and "STOP: develop differs from the base" in result.stdout
     assert path.exists()
     assert "feature/x" not in git("branch", "--list", "feature/*", cwd=repo)
 
@@ -287,7 +328,7 @@ def test_patch_that_does_not_apply_leaves_a_clean_clone(setup: dict[str, Path]) 
     git("commit", "-qm", "conflict", cwd=repo)
     git("push", "-q", "origin", "develop", cwd=repo)
     result = run(setup, "-y", check=False)
-    assert "STOPP: the patches do not apply onto develop" in result.stdout
+    assert "STOP: the patches do not apply onto develop" in result.stdout
     assert not git("status", "--porcelain", cwd=repo)
     assert git("branch", "--show-current", cwd=repo) == "develop"
     assert "feature/x" not in git("branch", "--list", "feature/*", cwd=repo)

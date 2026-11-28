@@ -8,6 +8,20 @@ were delivered as single files and imported into the repository afterwards (see
 
 ## [Unreleased]
 
+### Changed
+
+- Everything is English now: menus, questions, messages, `--help`, the progress overlay, the
+  menu entry, the update command and the documentation with its terminal captures and
+  screenshots. Yes/no questions end in `[y/N]` (`j` is still accepted); `nein` in
+  `config.ini` keeps its meaning. The archive folder `snapshots/archiv` moves to
+  `snapshots/archive` on first use (a file of the same name is never overwritten).
+
+### Fixed
+
+- `session-snap update` prints in colour on a terminal: it passes `FORCE_COLOR` to the release
+  tools and strips the colour codes from its log, which stays plain text (as
+  `reference/mediatools-apply-release.sh` of dev-conventions bundle v21).
+
 ## [2.2.2] - 2026-11-28
 
 ### Changed
@@ -69,7 +83,7 @@ were delivered as single files and imported into the repository afterwards (see
   in every child (`SESSION_SNAP_ONLY_PATH`). The failures were taken for an effect of high
   system load before.
 - `kill` counted image viewer processes instead of images: a snapshot with 19 images in two
-  viewer processes showed "Bilder (2/2)". Images are now offered and counted one by one.
+  viewer processes showed "Images (2/2)". Images are now offered and counted one by one.
 
 - `tools/release.sh` (dev-conventions bundle v20) counts only the required checks of a pull
   request. When `develop` held nothing new, `merge/vX.Y.Z` was the tagged commit and the
@@ -131,7 +145,7 @@ were delivered as single files and imported into the repository afterwards (see
 - README: what session-snap is for, three screenshots (main menu, picking files to restore,
   progress display) made from the Lorem-ipsum demo data, requirements of the progress display.
 - Overlay style `fullscreen`: the mouse pointer is hidden over the dimmed area and shown
-  only over the card with the button *Abbrechen*.
+  only over the card with the button *Cancel*.
 
 ### Fixed
 
@@ -150,7 +164,7 @@ were delivered as single files and imported into the repository afterwards (see
 
 - Progress display above all windows while session-snap works: spinner, progress bar
   "n / m" and time left; blocks the keyboard (style `fullscreen` also the mouse) except Esc,
-  Ctrl+C and the button *Abbrechen*, which interrupt like Ctrl+C. A Wayland layer-shell
+  Ctrl+C and the button *Cancel*, which interrupt like Ctrl+C. A Wayland layer-shell
   surface drawn by `overlay_gtk.py` with the system Python (GTK 3, gtk-layer-shell); falls
   back to the desktop notification if that is not possible.
 - `session-snap desktop-entry [--remove]`: entry with icon in the application menu that
@@ -275,7 +289,7 @@ were delivered as single files and imported into the repository afterwards (see
 
 ## [1.7.3] - 2026-11-01
 
-- Restore menu "n von m – x laufen bereits"
+- Restore menu "n of m – x running already"
 - 57 tests
 
 ## [1.7.2] - 2026-11-01
