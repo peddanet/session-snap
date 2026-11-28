@@ -52,7 +52,7 @@ clone are in `examples/`:
 | `~/.config/session-snap/privacy/denylist.txt` | **you, once** (mode 600) | `examples/privacy/denylist.sample.txt` | privacy gate: without a term it fails |
 | `~/.config/session-snap/privacy/allowlist.txt` | you, when needed | `examples/privacy/allowlist.sample.txt` | privacy gate: phrases in which a denied term is allowed |
 | `~/.config/session-snap/config.ini` | `session-snap config`, then you | `examples/config.ini.sample` (identical to the built-in template) | optional settings |
-| `~/.config/session-snap/programs.ini` | session-snap (menu "Programme waehlen") | `examples/programs.ini.sample` | program choice for videos and images |
+| `~/.config/session-snap/programs.ini` | session-snap (menu "Choose programs") | `examples/programs.ini.sample` | program choice for videos and images |
 | `~/.local/state/session-snap/` | session-snap | `examples/demo-snapshot.json` (Lorem ipsum) | snapshots, logs, Alt-Tab order |
 | `~/.local/share/applications/session-snap.desktop`, `~/.local/share/icons/hicolor/scalable/apps/session-snap.svg` | `session-snap desktop-entry` | `src/session_snap/data/session-snap.svg` | menu entry and icon |
 
@@ -209,7 +209,7 @@ gives up: before publishing it undoes the local build and deletes the helper bra
 GitHub; after publishing it only forgets the state. While a state exists, a new run is
 refused. A check that is red because of the code: abandon, fix, start a new run.
 
-`tools/same-code.sh A B [C ...]` answers JA or NEIN for any branches, tags
+`tools/same-code.sh A B [C ...]` answers `Bit-identical: YES` or `NO` for any branches, tags
 or commits: equal tree hashes mean identical files, even though the commit
 hashes of merges differ.
 

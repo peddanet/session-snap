@@ -206,7 +206,7 @@ Python error handler that maps undecodable bytes in file names to surrogate code
 A top-level application window in Wayland terms; the COSMIC toplevel protocols report and manage these windows. → [[wlinfo]](#ref-wlinfo), [[wlmgmt]](#ref-wlmgmt)
 
 <a id="gl-tree"></a>**Tree selection**  
-The selection screen of restore and terminate since 1.7.1/1.7.6: root "Alle Programme", categories, programs; arrow keys fold and move, the space bar switches an entry or a whole group. → [interface](user.md#sec-ui)
+The selection screen of restore and terminate since 1.7.1/1.7.6: root "All programs", categories, programs; arrow keys fold and move, the space bar switches an entry or a whole group. → [interface](user.md#sec-ui)
 
 <a id="gl-unittest"></a>**unittest / unittest.mock**  
 Python's standard test framework and its library for temporarily replacing objects during a test. → [[pyunittest]](#ref-pyunittest)

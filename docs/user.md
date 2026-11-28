@@ -1,6 +1,6 @@
 # session-snap — User Guide
 
-> Version 2.0.0. The terminal captures were recorded with 1.8.0 and still show its paths below `~/scripts/session-snap.d`; since 2.0.0 the files are in the XDG folders (see Installation). Generated from the documentation source; the PDF edition (with rendered figures, index and the complete source listing) and its Markdown source are attached to every [GitHub release](https://github.com/peddanet/session-snap/releases). Terms are explained in the [glossary](glossary.md).
+> Version 2.0.0. The terminal captures were recorded with 1.7.0 to 1.8.0 and still show their paths below `~/scripts/session-snap.d`; since 2.0.0 the files are in the XDG folders (see Installation). Since 2.2.3 the interface is English; the texts in the captures were changed to the English texts of 2.2.3, the layout is the recorded one. Generated from the documentation source; the PDF edition (with rendered figures, index and the complete source listing) and its Markdown source are attached to every [GitHub release](https://github.com/peddanet/session-snap/releases). Terms are explained in the [glossary](glossary.md).
 
 <a id="sec-intro"></a>
 
@@ -18,16 +18,16 @@ Table: Changes from version 1.7.0 to 2.0.0.
 |---------|------|--------|
 | 1.7.1 | Videos | VLC loops endlessly and keeps playing: default options `--start-paused --input-repeat=65535 --no-one-instance-when-started-from-file` ([paused start](#sec-paused)). |
 | 1.7.1 | Images | Images open **fullscreen**, videos maximized: new key `fullscreen` (default `images`), `maximize` default `videos`; COSMIC request `set_fullscreen` ([fullscreen](#sec-fullscreen)). |
-| 1.7.1 | Background process | `--install` and `watch --start` no longer claim "gestartet" without a graphical session; a running background process is left alone (defect #20). |
+| 1.7.1 | Background process | `--install` and `watch --start` no longer claim "started" without a graphical session; a running background process is left alone (defect #20). |
 | 1.7.1 | Single-instance viewers | A counter `(2/5)` in the middle of a window title is removed before the file name is searched (defect #21). |
-| 1.7.1 | Terminate | The checklist for terminating is a **tree**: "Alle Programme" → categories → programs, folded at the start, with a two-line key legend ([interface](#sec-ui)). |
+| 1.7.1 | Terminate | The checklist for terminating is a **tree**: "All programs" → categories → programs, folded at the start, with a two-line key legend ([interface](#sec-ui)). |
 | 1.7.2 | Versioning | Unique version number after several deliveries with the same number. |
-| 1.7.3 | Restore menu | Counts as "n von m – x laufen bereits" ([interface](#sec-ui)). |
+| 1.7.3 | Restore menu | Counts as "n of m – x running already" ([interface](#sec-ui)). |
 | 1.7.4 | Images | eog starts with its own `--fullscreen` (borderless, like a double-click). |
 | 1.7.5 | Browsers | Chrome app windows (Claude, WhatsApp) are found through the COSMIC window list as well; they were missed when the app was opened in an already running Chrome ([browsers](#sec-browser)). |
 | 1.7.5 | Alt-Tab order | Windows are matched also by desktop ID, `StartupWMClass`, names without `-bin`, `google-chrome`, and web apps by their app id. |
 | 1.7.5 | Terminate | Players and pure image viewers that ignore SIGTERM get SIGKILL **without a question**; editors, browsers and other programs are still asked about ([termination](developer.md#sec-terminate)). |
-| 1.7.5 | Overlay | A desktop notification above all windows shows each step ("bitte nicht eingreifen") and has a button **Abbrechen** ([busy overlay](#sec-overlay)). |
+| 1.7.5 | Overlay | A desktop notification above all windows shows each step ("please do not interfere") and has a button **Cancel** ([busy overlay](#sec-overlay)). |
 | 1.7.6 | Restore | The selection for restoring uses the same tree as terminating. |
 | 1.7.6 | Images | nomacs starts with `--fullscreen`; the COSMIC image viewer has no start option and gets the compositor request only. |
 | 1.7.6 | Browsers | A browser without any window (Chrome running in the background) no longer counts as "already running". |
@@ -40,10 +40,10 @@ Table: Changes from version 1.7.0 to 2.0.0.
 | 1.8.0 | Repository | Public repository `peddanet/session-snap` with the history of all available versions as tagged commits, branches `main` and `develop`, user and developer guide in `docs/`, `CHANGELOG.md`, `CONTRIBUTING.md`, demo snapshot with generated Lorem-ipsum media in `examples/` ([release procedure](developer.md#sec-release)). |
 | 1.8.0 | Quality | Six [quality gates](developer.md#sec-gates): privacy, format (≤ 100 characters), pylint 10.00/10, mypy, bandit, tests with branch coverage; English docstrings for every function and class; internal renames without behaviour change (`interactive()` → `interactive_menu()`, `_Wl._send()` → `_Wl.send()`). 67 tests. |
 | 2.0.0 | Conventions | Built and released by the dev-conventions v6: package `session_snap`, `install.sh` from release tags into `~/.local/share/session-snap/venv`, command `~/.local/bin/session-snap`, XDG layout with a one-time move of `~/scripts/session-snap.d` ([moving](#sec-migration)), `session-snap update` and `reload` ([update](#sec-update)), `tools/release.sh`, seven [quality gates](developer.md#sec-gates). `--install` and `--update` from the download folder are gone, hence a major version. |
-| next | Overlay | Progress card above all windows with spinner, progress bar "n / m" and time left; blocks keyboard (and in style `fullscreen` the mouse) except Esc / Ctrl+C / *Abbrechen*; styles `fullscreen`, `corner`, `notify`, `off` ([busy overlay](#sec-overlay)). |
+| next | Overlay | Progress card above all windows with spinner, progress bar "n / m" and time left; blocks keyboard (and in style `fullscreen` the mouse) except Esc / Ctrl+C / *Cancel*; styles `fullscreen`, `corner`, `notify`, `off` ([busy overlay](#sec-overlay)). |
 | next | Menu entry | `session-snap desktop-entry` (run by `install.sh`): entry with icon in the application menu, opens the menu in a terminal ([menu entry](#sec-menuentry)). |
 | 2.0.0 | Terminate | Kill compares the selection with what is open now, offers to save a new snapshot first, lists windows that close as a side effect and keeps browsers unless confirmed; the window list is retried under load and an incomplete capture is announced ([UC6](#uc6)). |
-| next | Terminate | Images are counted and offered **one by one** (before: one line per viewer process, e.g. "Bilder (2/2)" for 19 images). A viewer whose open images are all chosen ends as a whole; one that also shows images not chosen or not in the snapshot keeps running, and only the chosen image windows are closed through COSMIC (request `close` of `zcosmic_toplevel_manager_v1`). Without COSMIC window control the viewer ends as a whole and the side effects name the other images ([termination](developer.md#sec-terminate)). |
+| next | Terminate | Images are counted and offered **one by one** (before: one line per viewer process, e.g. "Images (2/2)" for 19 images). A viewer whose open images are all chosen ends as a whole; one that also shows images not chosen or not in the snapshot keeps running, and only the chosen image windows are closed through COSMIC (request `close` of `zcosmic_toplevel_manager_v1`). Without COSMIC window control the viewer ends as a whole and the side effects name the other images ([termination](developer.md#sec-terminate)). |
 
 
 Table: Changes from version 1.4.0 to 1.7.0.
@@ -73,7 +73,7 @@ Table: Changes from version 1.1.0 to 1.2.0.
 
 | Area | Change |
 |------------|----------------------------------------------------------------|
-| Browsers | New category *Browser* for Firefox, Chrome, Chromium and Brave; restart with the profile only, the browser restores its own windows ([session restore](glossary.md#gl-sessionrestore)). |
+| Browsers | New category *Browsers* for Firefox, Chrome, Chromium and Brave; restart with the profile only, the browser restores its own windows ([session restore](glossary.md#gl-sessionrestore)). |
 | App windows (Claude) | A browser [app window](glossary.md#gl-appwindow) is recorded as an entry of its own; `kill` restarts it after its browser has been terminated ([relaunch](glossary.md#gl-relaunch)). |
 | Program choice | Videos and images can be opened with another program than the recorded one, chosen per [MIME type](glossary.md#gl-mime) and stored in [programs.ini](glossary.md#gl-programsini). |
 | Identity of files | A video or image counts as open no matter which program shows it ([signature](glossary.md#gl-signature)). |
@@ -168,7 +168,7 @@ session-snap watch --status
 The daily cycle — before switching off:
 
 ```bash
-session-snap save -y --kill -l "Feierabend"
+session-snap save -y --kill -l "Evening"
 ```
 
 After booting and logging in:
@@ -238,7 +238,7 @@ session-snap follows the XDG Base Directory layout of the dev-conventions: the c
 ├── programs.ini                       program choice for videos/images (written by the tool)
 └── privacy/denylist.txt, allowlist.txt   local terms of the privacy gate (developers)
 ~/.local/state/session-snap/
-├── snapshots/                         session-snap_<date>_<time>.json (archiv/ inside)
+├── snapshots/                         session-snap_<date>_<time>.json (archive/ inside)
 ├── logs/                              session-snap.log
 ├── backup/                            Firefox prefs.js before a change; old program files
 ├── order.json                         current Alt-Tab order (written by "session-snap watch")
@@ -306,7 +306,7 @@ command -v session-snap
 session-snap watch --status
 ```
 
-Expected output: the installed version; `/home/USER/.local/bin/session-snap`; `Mitschreiber: laeuft (PID …); Autostart: ja`.
+Expected output: the installed version; `/home/USER/.local/bin/session-snap`; `Watcher: running (PID …); autostart: yes`.
 
 Developers run the quality gates in the clone (about two minutes; [quality gates](developer.md#sec-gates)):
 
@@ -386,97 +386,97 @@ Table: Exit codes (for use in scripts).
 
 ## Interactive user interface
 
-The interface uses [curses](glossary.md#gl-curses) [[pycurses]](#ref-pycurses) and runs in any terminal. The screens of the main menu, the restore menu, both tree selections and the snapshot management below are **real captures** of version 1.7.10; the remaining screens are captures of version 1.7.0 whose layout did not change. The script ran in a [pseudo-terminal](glossary.md#gl-pty) of 80 × 30 characters in a test environment with stand-ins for VLC, the GNOME image viewer, a text editor and Chrome with the Claude app window; the screen content was reconstructed with a terminal emulator. Runs of empty terminal rows are shortened to one row.
+The interface uses [curses](glossary.md#gl-curses) [[pycurses]](#ref-pycurses) and runs in any terminal. The screens of the main menu, the restore menu, both tree selections and the snapshot management below are **real captures** of version 1.7.10; the remaining screens are captures of version 1.7.0 whose layout did not change. Their texts were changed to the English texts of 2.2.3. The script ran in a [pseudo-terminal](glossary.md#gl-pty) of 80 × 30 characters in a test environment with stand-ins for VLC, the GNOME image viewer, a text editor and Chrome with the Claude app window; the screen content was reconstructed with a terminal emulator. Runs of empty terminal rows are shortened to one row.
 
 **Main menu** (`session-snap` without arguments):
 
 ```text
- session-snap 1.7.10 ─ Hauptmenue
+ session-snap 1.7.10 ─ Main menu
 
-  Ablage: /home/snaptest/scripts/session-snap.d
+  Storage: /home/snaptest/scripts/session-snap.d
 
-  ▶  1. Aktuellen Zustand aufnehmen (Snapshot speichern)
-     2. Snapshot wiederherstellen (1 vorhanden)
-     3. Protokollierte Programme beenden (kill)
-     4. Snapshot-Inhalt anzeigen
-     5. Programme fuer Videos/Bilder waehlen
-     6. Snapshots verwalten (umbenennen, archivieren, loeschen)
-     7. Beenden
+  ▶  1. Record the current state (save a snapshot)
+     2. Restore a snapshot (1 available)
+     3. Terminate the recorded programs (kill)
+     4. Show the content of a snapshot
+     5. Choose programs for videos/images
+     6. Manage snapshots (rename, archive, delete)
+     7. Quit
 
- ↑↓/j k bewegen   Enter waehlen   1-9 direkt   q/Esc zurueck
+ ↑↓/j k move   Enter choose   1-9 direct   q/Esc back
 ```
 
-**Scope menu for restore.** Programs that are already running are counted separately and are not started again; every option shows "n von m – x laufen bereits" (n to start, m in the snapshot, x running). A browser counts as running only if it has an open window. The line *Programme* shows which programs will open videos and images, the line below which windows go fullscreen and which are maximized:
+**Scope menu for restore.** Programs that are already running are counted separately and are not started again; every option shows "n of m – x running already" (n to start, m in the snapshot, x running). A browser counts as running only if it has an open window. The line *Programme* shows which programs will open videos and images, the line below which windows go fullscreen and which are maximized:
 
 ```text
- session-snap 1.7.10 ─ Wiederherstellen
+ session-snap 1.7.10 ─ Restore
 
-  Snapshot: session-snap_2026-11-01_22-03-54.json   «Feierabend»
-  Inhalt: Videos  1 | Bilder  2 | Browser  2 | Sonstige  1
-  Bereits laufend (werden standardmaessig nicht erneut gestartet): 4
-  Programme: Videos -> wie aufgezeichnet, Bilder -> wie aufgezeichnet
-  Videos starten pausiert (--play: sofort abspielen); Vollbild: Bilder;
-  maximiert: Videos
+  Snapshot: session-snap_2026-11-01_22-03-54.json   «Evening»
+  Content: Videos  1 | Images  2 | Browsers  2 | Other  1
+  Running already (not started again by default): 4
+  Programs: Videos -> as recorded, Images -> as recorded
+  Videos start paused (--play: play at once); fullscreen: images;
+  maximized: videos
 
-  ▶  1. Alle starten (2 von 6 – 4 laufen bereits)
-     2. Auswahl treffen … (Checkliste)
-     3. Nur Videos (0 von 1 – 1 laufen bereits)
-     4. Nur Bilder (2 von 2)
-     5. Nur Browser (0 von 2 – 2 laufen bereits)
-     6. Nur Sonstige (0 von 1 – 1 laufen bereits)
-     7. Programme fuer Videos/Bilder waehlen …
-     8. Abbrechen
+  ▶  1. Start all (2 of 6 – 4 running already)
+     2. Choose … (checklist)
+     3. Only videos (0 of 1 – 1 running already)
+     4. Only images (2 of 2)
+     5. Only browsers (0 of 2 – 2 running already)
+     6. Only other (0 of 1 – 1 running already)
+     7. Choose programs for videos/images …
+     8. Cancel
 
- ↑↓/j k bewegen   Enter waehlen   1-9 direkt   q/Esc zurueck
+ ↑↓/j k move   Enter choose   1-9 direct   q/Esc back
 ```
 
-**Tree selection** (option 2). The root "Alle Programme" contains the categories, the categories contain the programs. Categories start folded and show their programs in short form; → unfolds, ← folds, the space bar on the root or on a category switches the whole group, `[-]` marks a partly selected group. Long paths are wrapped and therefore always completely visible. Entries that are already running are deselected and marked `[laeuft bereits]`. In the capture, the cursor stood on *Bilder*, which was unfolded with →:
+**Tree selection** (option 2). The root "All programs" contains the categories, the categories contain the programs. Categories start folded and show their programs in short form; → unfolds, ← folds, the space bar on the root or on a category switches the whole group, `[-]` marks a partly selected group. Long paths are wrapped and therefore always completely visible. Entries that are already running are deselected and marked `[running already]`. In the capture, the cursor stood on *Images*, which was unfolded with →:
 
 ```text
- session-snap 1.7.10 ─ Starten – session-snap_2026-11-01_22-03-54.json
+ session-snap 1.7.10 ─ Start – session-snap_2026-11-01_22-03-54.json
 
- ▸ [-] Alle Programme (2/6 gewaehlt)
-   ▸ [ ] Videos (0/1 gewaehlt)  – vlc
-   ▾ [x] Bilder (2/2 gewaehlt)
+ ▸ [-] All programs (2/6 selected)
+   ▸ [ ] Videos (0/1 selected)  – vlc
+   ▾ [x] Images (2/2 selected)
      [x] eog  (PID 1030)
-           Datei:  /home/snaptest/Bilder/animation.gif
+           File:    /home/snaptest/Pictures/animation.gif
      [x] eog  (PID 1030)
-           Datei:  /home/snaptest/Bilder/Screenshots/Bildschirmfoto vom
+           File:    /home/snaptest/Pictures/Screenshots/Screenshot from
                    2026-10-14 20-41-07.png
-   ▸ [ ] Browser (0/2 gewaehlt)  – chrome, Claude
-   ▸ [ ] Sonstige Programme (0/1 gewaehlt)  – cosmic-edit
+   ▸ [ ] Browsers (0/2 selected)  – chrome, Claude
+   ▸ [ ] Other programs (0/1 selected)  – cosmic-edit
 
- 2/6 gewaehlt │ ↑↓ bewegen  → auf  ← zu  Leertaste an/aus  Enter OK  q Abbruch
-                a alle an  n alle ab  i umkehren  z alle auf/zu
+ 2/6 selected │ ↑↓ move  → unfold  ← fold  Space on/off  Enter OK  q cancel
+                a all on  n all off  i invert  z unfold/fold all
 ```
 
 **Alt-Tab order** (appears after the scope menu if the snapshot contains window positions; [Alt-Tab order](#sec-order)):
 
 ```text
- session-snap 1.7.0 ─ Alt-Tab-Reihenfolge
+ session-snap 1.7.0 ─ Alt-Tab order
 
-  In welcher Reihenfolge sollen die Fenster im Fensterwechsler (Alt-Tab)
-  stehen?
-  Fenster, die nicht im Snapshot stehen, bleiben dahinter.
+  In which order should the windows appear in the window switcher
+  (Alt-Tab)?
+  Windows that are not in the snapshot stay behind them.
 
-  ▶  1. Wie beim Speichern (vom Mitschreiber)
-     2. Nicht aendern (neu gestartete Fenster vorne)
+  ▶  1. As when saved (from the watcher)
+     2. Do not change (windows started now in front)
 
- ↑↓/j k bewegen   Enter waehlen   1-9 direkt   q/Esc zurueck
+ ↑↓/j k move   Enter choose   1-9 direct   q/Esc back
 ```
 
 The same tree is used for terminating; there it starts with all running programs selected:
 
 ```text
- session-snap 1.7.10 ─ Beenden – session-snap_2026-11-01_22-03-54.json
+ session-snap 1.7.10 ─ Terminate – session-snap_2026-11-01_22-03-54.json
 
- ▸ [x] Alle Programme (3/3 gewaehlt)
-   ▸ [x] Videos (1/1 gewaehlt)  – vlc
-   ▸ [x] Browser (1/1 gewaehlt)  – chrome
-   ▸ [x] Sonstige Programme (1/1 gewaehlt)  – cosmic-edit
+ ▸ [x] All programs (3/3 selected)
+   ▸ [x] Videos (1/1 selected)  – vlc
+   ▸ [x] Browsers (1/1 selected)  – chrome
+   ▸ [x] Other programs (1/1 selected)  – cosmic-edit
 
- 3/3 gewaehlt │ ↑↓ bewegen  → auf  ← zu  Leertaste an/aus  Enter OK  q Abbruch
-                a alle an  n alle ab  i umkehren  z alle auf/zu
+ 3/3 selected │ ↑↓ move  → unfold  ← fold  Space on/off  Enter OK  q cancel
+                a all on  n all off  i invert  z unfold/fold all
 ```
 
 Table: Keys in menus, in the tree selection (restore, terminate) and in the flat checklist (save).
@@ -505,40 +505,40 @@ Arrow keys are decoded robustly. Terminals in application cursor mode ([DECCKM](
 
 ## Label and deselection
 
-**`-l` / `--label`** gives a snapshot a *descriptive name*, for example `session-snap save -l "Abend"`. The label is stored **inside** the JSON file (field `label`) and displayed by the chooser, `list` and `show` as `«Abend»`. It does **not** change the file name; the storage rule `session-snap_<date>_<time>.json` always applies. Without `-l`, interactive saving asks for an optional label; Enter means none.
+**`-l` / `--label`** gives a snapshot a *descriptive name*, for example `session-snap save -l "Evening"`. The label is stored **inside** the JSON file (field `label`) and displayed by the chooser, `list` and `show` as `«Evening»`. It does **not** change the file name; the storage rule `session-snap_<date>_<time>.json` always applies. Without `-l`, interactive saving asks for an optional label; Enter means none.
 
 **Deselection.** When you save interactively, a checklist of everything detected appears *before* the file is written. All entries are preselected. You remove with the space bar what you do **not** want in the snapshot, for example a terminal. Enter saves only the selected entries; `-y` skips this step.
 
-**Main menu → save.** The title reads "abwaehlen, was NICHT gespeichert werden soll" (deselect what should NOT be saved):
+**Main menu → save.** The title reads "Save – deselect what should NOT be saved":
 
 ```text
- session-snap 1.7.10 ─ Aufnahme – abwaehlen, was NICHT gespeichert werden soll
+ session-snap 1.7.10 ─ Save – deselect what should NOT be saved
 
  ── Videos (1/1) ──────────────────────────────────────────────────────────────
  [x] vlc  (PID 1029)
-       Datei:  /home/snaptest/Videos/Urlaub 2026/Tag 3 - Bootstour zur Insel
-               mit sehr langem Dateinamen 1080p.mkv
- ── Bilder (2/2) ──────────────────────────────────────────────────────────────
+       File:    /home/snaptest/Videos/Holiday 2026/Day 3 - boat trip to the island
+               with a very long file name 1080p.mkv
+ ── Images (2/2) ──────────────────────────────────────────────────────────────
  [x] eog  (PID 1030)
-       Datei:  /home/snaptest/Bilder/animation.gif
+       File:    /home/snaptest/Pictures/animation.gif
  [x] eog  (PID 1030)
-       Datei:  /home/snaptest/Bilder/Screenshots/Bildschirmfoto vom 2026-10-14
+       File:    /home/snaptest/Pictures/Screenshots/Screenshot from 2026-10-14
                20-41-07.png
  ── Browser (2/2) ─────────────────────────────────────────────────────────────
  [x] chrome  (PID 1031)
-       Befehl: /home/snaptest/bin/chrome --profile-directory=Default
+       Command: /home/snaptest/bin/chrome --profile-directory=Default
  [x] Claude  (PID 1031)
-       Befehl: /home/snaptest/bin/chrome -c 'import time;time.sleep(600)'
+       Command: /home/snaptest/bin/chrome -c 'import time;time.sleep(600)'
                --profile-directory=Default
                --app-id=fmpnliohjhemenmnlpbfagaolkdacoja
- ── Sonstige Programme (1/1) ──────────────────────────────────────────────────
+ ── Other programs (1/1) ──────────────────────────────────────────────────
  [x] cosmic-edit  (PID 1032)
-       Datei:  /home/snaptest/Dokumente/notizen.txt
-       Befehl: /home/snaptest/bin/cosmic-edit -c 'import sys,time; fs=[open(a)
+       File:    /home/snaptest/Documents/notes.txt
+       Command: /home/snaptest/bin/cosmic-edit -c 'import sys,time; fs=[open(a)
                for a in sys.argv[1:] if a.startswith('"'"'/'"'"')];
-               time.sleep(600)' /home/snaptest/Dokumente/notizen.txt
+               time.sleep(600)' /home/snaptest/Documents/notes.txt
 
- 6/6 gewaehlt │ Leer=an/aus a=alle n=keine i=inv c=Kat. Enter=OK q=Abbr.
+ 6/6 selected │ Space=on/off a=all n=none i=inv c=cat. Enter=OK q=cancel
 ```
 
 <a id="sec-manage"></a>
@@ -547,22 +547,22 @@ Arrow keys are decoded robustly. Terminals in application cursor mode ([DECCKM](
 
 Snapshots are never deleted automatically. `session-snap manage` (main menu item 6) lists them, newest first, and offers per snapshot:
 
-* **Umbenennen** — sets the label shown in all lists; the file name with date and time stays.
-* **Archivieren** — moves the file to `snapshots/archiv/`. Archived snapshots no longer appear when restoring or terminating; **Aus dem Archiv zurueckholen** brings one back. Nothing is overwritten: if a file of the same name exists in the target folder, the move is refused.
-* **Loeschen** — deletes the file after a yes/no question.
+* **Rename** — sets the label shown in all lists; the file name with date and time stays.
+* **Archive** — moves the file to `snapshots/archive/`. Archived snapshots no longer appear when restoring or terminating; **Bring back from the archive** brings one back. Nothing is overwritten: if a file of the same name exists in the target folder, the move is refused.
+* **Delete** — deletes the file after a yes/no question.
 
 ```text
- session-snap 1.7.10 ─ Snapshots verwalten – Snapshots
+ session-snap 1.7.10 ─ Manage snapshots – Snapshots
 
   2 in /home/snaptest/scripts/session-snap.d/snapshots
-  Snapshot waehlen, dann: umbenennen, archivieren, loeschen
+  Choose a snapshot, then: rename, archive, delete
 
-  ▶  1. 2026-11-01 22:04:18  [Videos  1 | Bilder  0 | Browser  2 | Sonstige  1]
-     2. 2026-11-01 22:03:54  [Videos  1 | Bilder  2 | Browser  2 | Sonstige  1]
-     3. → Archiv anzeigen (0)
-     4. Fertig
+  ▶  1. 2026-11-01 22:04:18  [Videos  1 | Images  0 | Browsers  2 | Other  1]
+     2. 2026-11-01 22:03:54  [Videos  1 | Images  2 | Browsers  2 | Other  1]
+     3. → Show the archive (0)
+     4. Done
 
- ↑↓/j k bewegen   Enter waehlen   1-9 direkt   q/Esc zurueck
+ ↑↓/j k move   Enter choose   1-9 direct   q/Esc back
 ```
 
 After choosing a snapshot:
@@ -570,15 +570,15 @@ After choosing a snapshot:
 ```text
  session-snap 1.7.10 ─ session-snap_2026-11-01_22-04-18.json
 
-  2026-11-01 22:04:18  [Videos  1 | Bilder  0 | Browser  2 | Sonstige  1]
-  «Montag frueh»
+  2026-11-01 22:04:18  [Videos  1 | Images  0 | Browsers  2 | Other  1]
+  «Monday morning»
 
-  ▶  1. Umbenennen
-     2. Archivieren
-     3. Loeschen
-     4. Zurueck
+  ▶  1. Rename
+     2. Archive
+     3. Delete
+     4. Back
 
- ↑↓/j k bewegen   Enter waehlen   1-9 direkt   q/Esc zurueck
+ ↑↓/j k move   Enter choose   1-9 direct   q/Esc back
 ```
 
 Every change is written to the log. The label is changed atomically inside the JSON file.
@@ -587,9 +587,9 @@ Every change is written to the log. The label is changed atomically inside the J
 
 ## Busy overlay
 
-While session-snap starts programs, maximizes or fullscreens windows, rebuilds the Alt-Tab order or terminates programs, the windows it opens take the focus. A notice in the terminal would be hidden. session-snap therefore shows a progress display **above all windows** for the duration of the work: title "session-snap arbeitet: Wiederherstellen" (or "Beenden"), a turning spinner, the current step, a progress bar "n / m" with the estimated time left ("noch ca. M:SS min"), the hint "Bitte nicht eingreifen. Esc oder Strg+C: Abbrechen", and a button **Abbrechen**. The display is updated at every step and removed at the end.
+While session-snap starts programs, maximizes or fullscreens windows, rebuilds the Alt-Tab order or terminates programs, the windows it opens take the focus. A notice in the terminal would be hidden. session-snap therefore shows a progress display **above all windows** for the duration of the work: title "session-snap is working: Restore" (or "Terminate"), a turning spinner, the current step, a progress bar "n / m" with the estimated time left ("about M:SS min left"), the hint "Please do not interfere.  Esc or Ctrl+C: cancel", and a button **Cancel**. The display is updated at every step and removed at the end.
 
-Pressing **Abbrechen**, **Esc** or **Ctrl+C** interrupts session-snap exactly like Ctrl+C in the terminal: the current step stops, nothing further is started or terminated, the program ends with code 130.
+Pressing **Cancel**, **Esc** or **Ctrl+C** interrupts session-snap exactly like Ctrl+C in the terminal: the current step stops, nothing further is started or terminated, the program ends with code 130.
 
 Table: Styles of the overlay (key `overlay` in `config.ini`).
 
@@ -597,7 +597,7 @@ Table: Styles of the overlay (key `overlay` in `config.ini`).
 |-------|---------|-------|
 | `fullscreen` (default; also `yes`) | dims all screens, card in the middle | takes keyboard and mouse: every key except Esc / Ctrl+C is swallowed, clicks reach only the card; the mouse pointer is hidden except over the card |
 | `corner` | box in the upper right corner | takes the keyboard (Esc / Ctrl+C only); the mouse still reaches the windows |
-| `notify` | desktop notification as up to 2.0 (step text and "n / m"; no spinner, no bar) | none; button *Abbrechen* in the notification |
+| `notify` | desktop notification as up to 2.0 (step text and "n / m"; no spinner, no bar) | none; button *Cancel* in the notification |
 | `off` (also `no`) | nothing; only the terminal prints the steps | — |
 
 **How it works.** `fullscreen` and `corner` are a [Wayland layer-shell](glossary.md#gl-layershell) surface on the *overlay* layer, drawn above all windows including fullscreen ones [[layershell]](#ref-layershell). A small helper (`overlay_gtk.py`, GTK 3 with gtk-layer-shell [[gtklayershell]](#ref-gtklayershell)) runs with the **system Python** `/usr/bin/python3`, because the installed session-snap lives in a venv without PyGObject; it receives one JSON line per step and answers `cancel` when the user aborts. The keyboard is taken with keyboard interactivity *exclusive*; COSMIC then gives the keyboard focus to no other surface [[cosmicfocus]](#ref-cosmicfocus). While the Alt-Tab order is rebuilt, the overlay releases the keyboard for that step, because an activated window could otherwise not receive the focus and the order would not change; the button stays usable. Needed packages (Ubuntu 24.04 / Pop!_OS 24.04), installed with `sudo` because apt writes to `/usr`:
@@ -626,7 +626,7 @@ Not verified on the target system: the overlay was tested on a headless sway com
 
 ## What is recorded
 
-Firefox, Chrome, Chromium and Brave form the category *Browser*. Only the browser's main process is recorded, not its renderer or helper processes. The restart command keeps the profile selection only: `--user-data-dir=`, `--profile-directory=`, and Firefox's `-P`/`--profile`. Addresses and app flags are dropped. Since 1.7.9 session-snap also records which **browser profiles** are open and makes the browser restore its last session on restore ([browser sessions](#sec-browsersession)).
+Firefox, Chrome, Chromium and Brave form the category *Browsers*. Only the browser's main process is recorded, not its renderer or helper processes. The restart command keeps the profile selection only: `--user-data-dir=`, `--profile-directory=`, and Firefox's `-P`/`--profile`. Addresses and app flags are dropped. Since 1.7.9 session-snap also records which **browser profiles** are open and makes the browser restore its last session on restore ([browser sessions](#sec-browsersession)).
 
 **App windows.** An installed web app such as Claude or WhatsApp Web is recorded as an entry of its own. Up to 1.7.4 it was found only through `--app-id=…` in the command line of the Chrome process. That works only when Chrome was *started* through the app. When Chrome already ran as a browser and the app was opened later, the launcher hands the request to the running process and ends; the app then was missed. Since 1.7.5 app windows are also found through the COSMIC window list: Chrome names the Wayland window of a web app `<browser>-<app id>-<profile>`, for example `chrome-fmpnliohjhemenmnlpbfagaolkdacoja-Default` [[kdepwa]](#ref-kdepwa), and the app id is the value of `--app-id` in the launcher entry.
 
@@ -663,36 +663,36 @@ Since version 1.2.0, session-snap therefore follows the rule agreed with the use
 1. `kill` terminates **all** recorded browser processes, including one that contains the Claude app window.
 2. If a terminated browser process contained an [app window](glossary.md#gl-appwindow), session-snap starts that app window **again immediately**, as a separate start ([relaunch](glossary.md#gl-relaunch)). It looks for the launcher entry with the same `--app-id`, i.e. the entry that the Super key launcher uses ("Claude"). If no launcher entry exists, the recorded command line is used.
 3. The relaunch happens whether or not the app window itself was selected in the snapshot or in the checklist; what counts is whether the *terminated process* contained it. `--no-relaunch` switches this off.
-4. `save` records the app window as a separate *Browser* entry (program name taken from the launcher, e.g. "Claude"), so that `restore` can start it explicitly.
+4. `save` records the app window as a separate *Browsers* entry (program name taken from the launcher, e.g. "Claude"), so that `restore` can start it explicitly.
 
 The kill menu announces the relaunch before anything happens:
 
 ```text
- session-snap 1.7.10 ─ Beenden
+ session-snap 1.7.10 ─ Terminate
 
-  Snapshot: session-snap_2026-11-01_22-03-54.json   «Feierabend»
-  Laufende Programme aus diesem Snapshot: 3
-  Beenden erfolgt mit SIGTERM (Programme duerfen sauber schliessen).
-  App-Fenster, die danach neu gestartet werden: Claude
+  Snapshot: session-snap_2026-11-01_22-03-54.json   «Evening»
+  Running programs of this snapshot: 3
+  Terminating sends SIGTERM (programs may close cleanly).
+  App windows started again afterwards: Claude
 
-  ▶  1. Alle beenden (3)
-     2. Auswahl treffen … (Checkliste)
-     3. Nur Videos (1)
-     4. Nur Bilder (0)
-     5. Nur Browser (1)
-     6. Nur Sonstige (1)
-     7. Abbrechen
+  ▶  1. Terminate all (3)
+     2. Choose … (checklist)
+     3. Only videos (1)
+     4. Only images (0)
+     5. Only browsers (1)
+     6. Only other (1)
+     7. Cancel
 
- ↑↓/j k bewegen   Enter waehlen   1-9 direkt   q/Esc zurueck
+ ↑↓/j k move   Enter choose   1-9 direct   q/Esc back
 ```
 
 A dry run shows the exact commands, including the relaunch:
 
 ```text
 [  1/3] Videos             DRY-RUN  SIGTERM -> vlc (PID 212)
-[  2/3] Browser            DRY-RUN  SIGTERM -> chrome (PID 215)
-            DRY-RUN  danach neu starten: Claude: ~/bin/chrome -c 'import time;time.sleep(600)' --profile-directory=Default --app-id=fmpnliohjhemenmnlpbfagaolkdacoja
-[  3/3] Sonstige Programme DRY-RUN  SIGTERM -> cosmic-edit (PID 214)
+[  2/3] Browsers           DRY-RUN  SIGTERM -> chrome (PID 215)
+            DRY-RUN  then start again: Claude: ~/bin/chrome -c 'import time;time.sleep(600)' --profile-directory=Default --app-id=fmpnliohjhemenmnlpbfagaolkdacoja
+[  3/3] Other programs   DRY-RUN  SIGTERM -> cosmic-edit (PID 214)
 ```
 
 **Observed on the target system** (1 November 2026): with a snapshot from a plain Chrome start, `kill` in 1.7.7 did not end the Chrome process started through Claude (`ps` before and after showed the same PID). Fixed in 1.7.8, see above.
@@ -766,61 +766,61 @@ The choice applies **per file type**: one program for videos, one for images. It
 **Program menu.** Current choice per file type:
 
 ```text
- session-snap 1.7.0 ─ Programme waehlen
+ session-snap 1.7.0 ─ Choose programs
 
-  Gilt fuer das Oeffnen beim Wiederherstellen. Gespeichert in:
+  Used to open the files when restoring. Stored in:
   /home/snaptest/scripts/session-snap.d/programs.ini
 
-  ▶  1. Videos: wie aufgezeichnet
-     2. Bilder: wie aufgezeichnet
-     3. Zurueck
+  ▶  1. Videos: as recorded
+     2. Images: as recorded
+     3. Back
 
- ↑↓/j k bewegen   Enter waehlen   1-9 direkt   q/Esc zurueck
+ ↑↓/j k move   Enter choose   1-9 direct   q/Esc back
 ```
 
 **Candidates for videos.** The list shows each program with its desktop file ID and how many of the snapshot's files it can open:
 
 ```text
- session-snap 1.7.0 ─ Programm fuer Videos
+ session-snap 1.7.0 ─ Program for videos
 
-  Videos: 1 Datei(en) im Snapshot, 2 passende Programme installiert
+  Videos: 1 file(s) in the snapshot, 2 matching program(s) installed
 
-  ▶  1. Wie aufgezeichnet (Originalprogramm)
-     2. mpv Media Player  (mpv.desktop, oeffnet 1/1)
-     3. VLC media player  (vlc.desktop, oeffnet 1/1)
+  ▶  1. As recorded (original program)
+     2. mpv Media Player  (mpv.desktop, opens 1/1)
+     3. VLC media player  (vlc.desktop, opens 1/1)
 
- ↑↓/j k bewegen   Enter waehlen   1-9 direkt   q/Esc zurueck
+ ↑↓/j k move   Enter choose   1-9 direct   q/Esc back
 ```
 
 **Candidates for images.** Programs that open all files come first. mpv and VLC also appear because they declare `image/gif`:
 
 ```text
- session-snap 1.7.0 ─ Programm fuer Bilder
+ session-snap 1.7.0 ─ Program for images
 
-  Bilder: 2 Datei(en) im Snapshot, 4 passende Programme installiert
+  Images: 2 file(s) in the snapshot, 4 matching program(s) installed
 
-  ▶  1. Wie aufgezeichnet (Originalprogramm)
-     2. Image Viewer  (eog.desktop, oeffnet 2/2)
-     3. nomacs - Image Lounge  (org.nomacs.ImageLounge.desktop, oeffnet 2/2)
-     4. mpv Media Player  (mpv.desktop, oeffnet 1/2)
-     5. VLC media player  (vlc.desktop, oeffnet 1/2)
+  ▶  1. As recorded (original program)
+     2. Image Viewer  (eog.desktop, opens 2/2)
+     3. nomacs - Image Lounge  (org.nomacs.ImageLounge.desktop, opens 2/2)
+     4. mpv Media Player  (mpv.desktop, opens 1/2)
+     5. VLC media player  (vlc.desktop, opens 1/2)
 
- ↑↓/j k bewegen   Enter waehlen   1-9 direkt   q/Esc zurueck
+ ↑↓/j k move   Enter choose   1-9 direct   q/Esc back
 ```
 
 **After choosing.** mpv for videos, nomacs for images; both choices are saved immediately:
 
 ```text
- session-snap 1.7.0 ─ Programme waehlen
+ session-snap 1.7.0 ─ Choose programs
 
-  Gilt fuer das Oeffnen beim Wiederherstellen. Gespeichert in:
+  Used to open the files when restoring. Stored in:
   /home/snaptest/scripts/session-snap.d/programs.ini
 
   ▶  1. Videos: mpv Media Player (mpv.desktop)
-     2. Bilder: nomacs - Image Lounge (org.nomacs.ImageLounge.desktop)
-     3. Zurueck
+     2. Images: nomacs - Image Lounge (org.nomacs.ImageLounge.desktop)
+     3. Back
 
- ↑↓/j k bewegen   Enter waehlen   1-9 direkt   q/Esc zurueck
+ ↑↓/j k move   Enter choose   1-9 direct   q/Esc back
 ```
 
 ## On the command line
@@ -832,19 +832,19 @@ session-snap programs
 ```
 
 ```text
-Einstellungen (~/scripts/session-snap.d/programs.ini):
+Settings (~/scripts/session-snap.d/programs.ini):
   Videos  mpv Media Player (mpv.desktop)
-  Bilder  nomacs - Image Lounge (org.nomacs.ImageLounge.desktop)
+  Images  nomacs - Image Lounge (org.nomacs.ImageLounge.desktop)
 
-Installierte Programme fuer Videos (video/mp4, video/x-matroska, video/webm):
-  mpv.desktop                                  mpv Media Player  (oeffnet 2/3)
-  vlc.desktop                                  VLC media player  (oeffnet 2/3)
+Installed programs for videos (video/mp4, video/x-matroska, video/webm):
+  mpv.desktop                                  mpv Media Player  (opens 2/3)
+  vlc.desktop                                  VLC media player  (opens 2/3)
 
-Installierte Programme fuer Bilder (image/png, image/jpeg, image/gif):
-  eog.desktop                                  Image Viewer  (oeffnet 3/3)
-  org.nomacs.ImageLounge.desktop               nomacs - Image Lounge  (oeffnet 3/3)
-  mpv.desktop                                  mpv Media Player  (oeffnet 1/3)
-  vlc.desktop                                  VLC media player  (oeffnet 1/3)
+Installed programs for images (image/png, image/jpeg, image/gif):
+  eog.desktop                                  Image Viewer  (opens 3/3)
+  org.nomacs.ImageLounge.desktop               nomacs - Image Lounge  (opens 3/3)
+  mpv.desktop                                  mpv Media Player  (opens 1/3)
+  vlc.desktop                                  VLC media player  (opens 1/3)
 ```
 
 Set the defaults. Take the exact desktop file IDs from the output of the previous command:
@@ -869,8 +869,8 @@ A plain command instead of a desktop file ID also works (`--video mpv`). The fil
 
 ## Behaviour details
 
-* Only entries of the categories *Videos* and *Bilder* are affected; browsers and other programs always start as recorded.
-* The restore output marks redirected entries, e.g. `OK  …/Tag 3.mkv  [mit mpv.desktop]`.
+* Only entries of the categories *Videos* and *Images* are affected; browsers and other programs always start as recorded.
+* The restore output marks redirected entries, e.g. `OK  …/Day 3.mkv  [with mpv.desktop]`.
 * If a chosen program has been uninstalled, a warning is printed and the recorded program is used.
 * A file that is already open counts as running regardless of the program showing it. If a video was recorded in VLC and is now open in mpv, it is not started a second time.
 
@@ -899,22 +899,22 @@ Real run with the real mpv 0.37.0, started with exactly the command line of `mpv
 ```text
 == Videos (1) ==
   mpv (PID 1086)
-      Datei:  /home/USER/Videos/Tag 3.mkv
-      Befehl: /usr/bin/mpv --player-operation-mode=pseudo-gui -- '/home/USER/Videos/Tag 3.mkv'
+      File:    /home/USER/Videos/Day 3.mkv
+      Command: /usr/bin/mpv --player-operation-mode=pseudo-gui -- '/home/USER/Videos/Day 3.mkv'
       Original: mpv --player-operation-mode=pseudo-gui -- file:///home/USER/Videos/Tag%203.mkv
-      Umgebung: wie beim Speichern
+      Environment: as when saved
 ```
 
 After `kill` and `restore` the same file opens paused and maximized:
 
 ```text
-Darstellung: keine Desktop-Sitzung gefunden - wie beim Speichern
-[  1/1] Videos             OK    /home/USER/Videos/Tag 3.mkv  [--pause]
-Maximiere 1 Fenster (bis 20 s) ...
-            MAX      mpv: Tag 3.mkv - mpv - maximiert
+Look: no desktop session found - as when saved
+[  1/1] Videos             OK    /home/USER/Videos/Day 3.mkv  [--pause]
+Maximize / fullscreen: 1 window(s) (up to 20 s)
+            MAX      mpv: Day 3.mkv - mpv - maximized
 
-Ergebnis: 1 gestartet, 0 fehlgeschlagen. Log: /home/USER/m/s15b/logs/session-snap.log
-Alt-Tab-Reihenfolge wie beim Speichern: 1 von 1 Fenstern geordnet
+Result: 1 started, 0 failed. Log: /home/USER/m/s15b/logs/session-snap.log
+Alt-Tab order as when saved: 1 of 1 window(s) arranged
 ```
 
 **Origin.** Where the system reveals it, session-snap also records the launcher entry (`.desktop` file) the program was started from ([origin](glossary.md#gl-origin)). The recorded program is the program that actually had the file open, read from the process itself. The file association list (`mimeapps.list`) only says which program *would* open a file type by default, so it is not used for this.
@@ -941,17 +941,17 @@ Other players (Celluloid, Totem, SMPlayer, …) start **playing** unless their p
 **VLC and "one instance".** VLC's setting *Use only one instance when started from file manager* is enabled by default, and the launcher entry `vlc.desktop` starts VLC with `--started-from-file`. Every further VLC started this way hands its file to the first instance, which **replaces** the current video. Restoring three videos therefore left one VLC with only the last video. Measured on cosmic-comp with VLC 3.0.20: without the option, one process with *Clip 3*; with `--no-one-instance-when-started-from-file`, three processes, each paused. Real run of 1.7.0 with three videos recorded from the file manager:
 
 ```text
-Darstellung: keine Desktop-Sitzung gefunden - wie beim Speichern
+Look: no desktop session found - as when saved
 [  1/3] Videos             OK    /home/USER/Videos/Clip 1.mkv  [--start-paused --no-one-instance-when-started-from-file]
 [  2/3] Videos             OK    /home/USER/Videos/Clip 2.mkv  [--start-paused --no-one-instance-when-started-from-file]
 [  3/3] Videos             OK    /home/USER/Videos/Clip 3.mkv  [--start-paused --no-one-instance-when-started-from-file]
-Maximiere 3 Fenster (bis 20 s) ...
-            MAX      vlc: Clip 1.mkv - VLC media player - maximiert
-            MAX      vlc: Clip 2.mkv - VLC media player - maximiert
-            MAX      vlc: Clip 3.mkv - VLC media player - maximiert
+Maximize / fullscreen: 3 window(s) (up to 20 s)
+            MAX      vlc: Clip 1.mkv - VLC media player - maximized
+            MAX      vlc: Clip 2.mkv - VLC media player - maximized
+            MAX      vlc: Clip 3.mkv - VLC media player - maximized
 
-Ergebnis: 3 gestartet, 0 fehlgeschlagen. Log: /home/USER/m/s15d/logs/session-snap.log
-Alt-Tab-Reihenfolge wie beim Speichern: 3 von 3 Fenstern geordnet
+Result: 3 started, 0 failed. Log: /home/USER/m/s15d/logs/session-snap.log
+Alt-Tab order as when saved: 3 of 3 window(s) arranged
 ```
 
 ```text
@@ -975,23 +975,23 @@ VLC 3.0.20 has no option to start maximized: the complete option list contains n
 Real run against cosmic-comp (built from source) with the real mpv, VLC and GNOME image viewer:
 
 ```text
-Darstellung: keine Desktop-Sitzung gefunden - wie beim Speichern
-[  1/3] Bilder             OK    /home/USER/m/bild.png
-[  2/3] Videos             OK    /home/USER/m/Videos mit Leerzeichen/Test Video.mkv  [--pause]
-[  3/3] Videos             OK    /home/USER/m/Videos mit Leerzeichen/Test Video.mkv  [--start-paused --no-one-instance-when-started-from-file]
-Maximiere 3 Fenster (bis 20 s) ...
-            MAX      eog: bild.png - maximiert
-            MAX      mpv: Test Video.mkv - mpv - maximiert
-            MAX      vlc: Test Video.mkv - VLC media player - maximiert
+Look: no desktop session found - as when saved
+[  1/3] Images             OK    /home/USER/m/image.png
+[  2/3] Videos             OK    /home/USER/m/Videos with spaces/Test Video.mkv  [--pause]
+[  3/3] Videos             OK    /home/USER/m/Videos with spaces/Test Video.mkv  [--start-paused --no-one-instance-when-started-from-file]
+Maximize / fullscreen: 3 window(s) (up to 20 s)
+            MAX      eog: image.png - maximized
+            MAX      mpv: Test Video.mkv - mpv - maximized
+            MAX      vlc: Test Video.mkv - VLC media player - maximized
 
-Ergebnis: 3 gestartet, 0 fehlgeschlagen. Log: /home/USER/m/s15a/logs/session-snap.log
-Alt-Tab-Reihenfolge wie beim Speichern: 2 von 2 Fenstern geordnet
+Result: 3 started, 0 failed. Log: /home/USER/m/s15a/logs/session-snap.log
+Alt-Tab order as when saved: 2 of 2 window(s) arranged
 ```
 
 Independent check afterwards, read from the compositor:
 
 ```text
-  eog   MAXIMIZED  bild.png
+  eog   MAXIMIZED  image.png
   mpv   MAXIMIZED  Test Video.mkv - mpv
   vlc   MAXIMIZED  Test Video.mkv - VLC media player
 ```
@@ -999,12 +999,12 @@ Independent check afterwards, read from the compositor:
 Which categories are maximized is set with `maximize` in `config.ini` (default since 1.7.1: videos; `all` includes browsers and other programs). `--no-maximize` switches it off for one restore. Without COSMIC — for example in an SSH session, or under another desktop — the programs are started normally and a hint is printed:
 
 ```text
-Hinweis: Fenster werden nicht maximiert - Verbindung zu /run/user/1000/wayland-nicht-da fehlgeschlagen: [Errno 2] No such file or directory
-Darstellung: keine Desktop-Sitzung gefunden - wie beim Speichern
-[  1/1] Videos             OK    /home/USER/Videos/Tag 3.mkv  [--pause]
+Note: windows are not maximized - connection to /run/user/1000/wayland-missing failed: [Errno 2] No such file or directory
+Look: no desktop session found - as when saved
+[  1/1] Videos             OK    /home/USER/Videos/Day 3.mkv  [--pause]
 
-Ergebnis: 1 gestartet, 0 fehlgeschlagen. Log: /home/USER/m/s15b/logs/session-snap.log
-Hinweis: Reihenfolge nicht hergestellt - Verbindung zu /run/user/1000/wayland-nicht-da fehlgeschlagen: [Errno 2] No such file or directory
+Result: 1 started, 0 failed. Log: /home/USER/m/s15b/logs/session-snap.log
+Note: order not restored - connection to /run/user/1000/wayland-missing failed: [Errno 2] No such file or directory
 ```
 
 The technical background is described in [window control on COSMIC](developer.md#sec-window).
@@ -1027,7 +1027,7 @@ Table: Viewer fullscreen options (used only while images are in `fullscreen`).
 
 **Second level: the compositor request** `set_fullscreen` (request 7 of `zcosmic_toplevel_manager_v1`, output *null* = the compositor chooses) [[cosmicproto]](#ref-cosmicproto). cosmic-comp executes it (`toplevel_management.rs`) and allows several fullscreen windows per workspace (`fullscreen_surfaces` is a list in `workspace.rs`) [[cosmiccomp]](#ref-cosmiccomp). It is sent for every new image window that is not fullscreen yet, and is the only means for viewers without an option.
 
-On the target system the user reported on 1 November 2026 that with 1.7.4 the eog windows now open enlarged as intended ("werden jetzt tatsächlich alle maximiert"); that this is eog's borderless mode was not confirmed explicitly.
+On the target system the user reported on 1 November 2026 that with 1.7.4 the eog windows now open enlarged as intended ("they are now really all maximized", translated from German); that this is eog's borderless mode was not confirmed explicitly.
 
 <a id="sec-single"></a>
 
@@ -1035,18 +1035,18 @@ On the target system the user reported on 1 November 2026 that with 1.7.4 the eo
 
 ## The problem
 
-The GNOME image viewer (`eog`) is a [single-instance application](glossary.md#gl-singleinstance): a second `eog Foto 2.png` does not start a second program, it passes the file to the running process, which opens a new window. Measured with five images opened one after another (test environment, cosmic-comp):
+The GNOME image viewer (`eog`) is a [single-instance application](glossary.md#gl-singleinstance): a second `eog Photo 2.png` does not start a second program, it passes the file to the running process, which opens a new window. Measured with five images opened one after another (test environment, cosmic-comp):
 
 ```text
 $ pgrep -a -x eog
-1232 eog /home/USER/Bilder/Urlaub 2026/Foto 1.png
+1232 eog /home/USER/Pictures/Holiday 2026/Photo 1.png
 ```
 
-One process, five windows — but only *Foto 1* is in its command line, and image viewers close their files after loading, so `/proc/<pid>/fd` shows none of them. Up to 1.4.0 session-snap therefore recorded only the first image. Ctrl+Q closes all five windows at once (the whole process), Ctrl+W only one window.
+One process, five windows — but only *Photo 1* is in its command line, and image viewers close their files after loading, so `/proc/<pid>/fd` shows none of them. Up to 1.4.0 session-snap therefore recorded only the first image. Ctrl+Q closes all five windows at once (the whole process), Ctrl+W only one window.
 
 ## The solution (1.5.0)
 
-The windows themselves name their files. COSMIC reports every window with its [app_id](glossary.md#gl-appid) and its title ("Foto 3.png"). session-snap matches the windows of the viewer to its process and resolves each title to a full path:
+The windows themselves name their files. COSMIC reports every window with its [app_id](glossary.md#gl-appid) and its title ("Photo 3.png"). session-snap matches the windows of the viewer to its process and resolves each title to a full path:
 
 1. **Directories the viewer watches.** eog watches the folders of its images with [inotify](glossary.md#gl-inotify); the watched objects are listed with inode and device in `/proc/<pid>/fdinfo` [[procfdinfo]](#ref-procfdinfo), [[inotify7]](#ref-inotify7). A candidate folder whose inode and device match is a confirmed location.
 2. **Recently used files.** GTK programs record opened files in `~/.local/share/recently-used.xbel` ([desktop bookmark specification](glossary.md#gl-xbel) [[xbel]](#ref-xbel)), including the program (`exec="'eog %u'"`). Entries of the same program are preferred, newer ones first.
@@ -1055,89 +1055,89 @@ The windows themselves name their files. COSMIC reports every window with its [a
 Each found image becomes an entry of its own, marked with its source; a recorded image whose window has been closed (Ctrl+W) is dropped. Multi-process viewers (one process per image, e.g. nomacs) are not affected: every process keeps exactly its own file.
 
 ```text
-== Bilder (5) ==
+== Images (5) ==
   eog (PID 1232)
-      Datei:  /home/USER/Bilder/Urlaub 2026/Foto 1.png
-      Befehl: /usr/bin/eog '/home/USER/Bilder/Urlaub 2026/Foto 1.png'
-      Original: eog '/home/USER/Bilder/Urlaub 2026/Foto 1.png'
-      Umgebung: wie beim Speichern
+      File:    /home/USER/Pictures/Holiday 2026/Photo 1.png
+      Command: /usr/bin/eog '/home/USER/Pictures/Holiday 2026/Photo 1.png'
+      Original: eog '/home/USER/Pictures/Holiday 2026/Photo 1.png'
+      Environment: as when saved
   eog (PID 1232)
-      Datei:  /home/USER/Bilder/Urlaub 2026/Foto 2.png
-      Befehl: /usr/bin/eog '/home/USER/Bilder/Urlaub 2026/Foto 2.png'
-      Original: eog '/home/USER/Bilder/Urlaub 2026/Foto 1.png'
-      Gefunden ueber: Fenstertitel 'Foto 2.png'
-      Umgebung: wie beim Speichern
+      File:    /home/USER/Pictures/Holiday 2026/Photo 2.png
+      Command: /usr/bin/eog '/home/USER/Pictures/Holiday 2026/Photo 2.png'
+      Original: eog '/home/USER/Pictures/Holiday 2026/Photo 1.png'
+      Found via: window title 'Photo 2.png'
+      Environment: as when saved
   eog (PID 1232)
-      Datei:  /home/USER/Bilder/Urlaub 2026/Foto 3.png
-      Befehl: /usr/bin/eog '/home/USER/Bilder/Urlaub 2026/Foto 3.png'
-      Original: eog '/home/USER/Bilder/Urlaub 2026/Foto 1.png'
-      Gefunden ueber: Fenstertitel 'Foto 3.png'
-      Umgebung: wie beim Speichern
+      File:    /home/USER/Pictures/Holiday 2026/Photo 3.png
+      Command: /usr/bin/eog '/home/USER/Pictures/Holiday 2026/Photo 3.png'
+      Original: eog '/home/USER/Pictures/Holiday 2026/Photo 1.png'
+      Found via: window title 'Photo 3.png'
+      Environment: as when saved
   eog (PID 1232)
-      Datei:  /home/USER/Bilder/Urlaub 2026/Foto 4.png
-      Befehl: /usr/bin/eog '/home/USER/Bilder/Urlaub 2026/Foto 4.png'
-      Original: eog '/home/USER/Bilder/Urlaub 2026/Foto 1.png'
-      Gefunden ueber: Fenstertitel 'Foto 4.png'
-      Umgebung: wie beim Speichern
+      File:    /home/USER/Pictures/Holiday 2026/Photo 4.png
+      Command: /usr/bin/eog '/home/USER/Pictures/Holiday 2026/Photo 4.png'
+      Original: eog '/home/USER/Pictures/Holiday 2026/Photo 1.png'
+      Found via: window title 'Photo 4.png'
+      Environment: as when saved
   eog (PID 1232)
-      Datei:  /home/USER/Bilder/Urlaub 2026/Foto 5.png
-      Befehl: /usr/bin/eog '/home/USER/Bilder/Urlaub 2026/Foto 5.png'
-      Original: eog '/home/USER/Bilder/Urlaub 2026/Foto 1.png'
-      Gefunden ueber: Fenstertitel 'Foto 5.png'
-      Umgebung: wie beim Speichern
+      File:    /home/USER/Pictures/Holiday 2026/Photo 5.png
+      Command: /usr/bin/eog '/home/USER/Pictures/Holiday 2026/Photo 5.png'
+      Original: eog '/home/USER/Pictures/Holiday 2026/Photo 1.png'
+      Found via: window title 'Photo 5.png'
+      Environment: as when saved
 ```
 
 `diagnose` shows the window list and the source:
 
 ```text
-session-snap 1.7.0 diagnose - Sitzung ?/?
-Darstellung (session-snap selbst): XDG_DATA_DIRS=/usr/local/share:/usr/share:/root/.nix-profile/share:/nix/var/nix/profiles/default/share DISPLAY=:0 WAYLAND_DISPLAY=wayland-1
-Desktop-Sitzung (Vorlage fuer Darstellung): nicht gefunden
+session-snap 1.7.0 diagnose - session ?/?
+Look (session-snap itself): XDG_DATA_DIRS=/usr/local/share:/usr/share:/root/.nix-profile/share:/nix/var/nix/profiles/default/share DISPLAY=:0 WAYLAND_DISPLAY=wayland-1
+Desktop session (template for the look): not found
 gsettings org.gnome.desktop.interface color-scheme: 'default'
 gsettings org.gnome.desktop.interface gtk-theme: 'Adwaita'
-Mitschreiber (Alt-Tab-Reihenfolge): laeuft NICHT; Autostart: nein
-Fensterliste (COSMIC): 5 Fenster
-    eog: Foto 1.png
-    eog: Foto 2.png
-    eog: Foto 3.png
-    eog: Foto 4.png
-    eog: Foto 5.png
+Watcher (Alt-Tab order): NOT running; autostart: no
+Window list (COSMIC): 5 window(s)
+    eog: Photo 1.png
+    eog: Photo 2.png
+    eog: Photo 3.png
+    eog: Photo 4.png
+    eog: Photo 5.png
 
 [1] PID 1232  exe=/usr/bin/eog  flatpak=-
-    argv:    eog '/home/USER/Bilder/Urlaub 2026/Foto 1.png'
+    argv:    eog '/home/USER/Pictures/Holiday 2026/Photo 1.png'
     cwd:     /home/USER/m
-    offen:   -
-    Starter: -  (nicht ermittelbar)
-    Darstellung: XDG_DATA_DIRS=/usr/local/share:/usr/share:/root/.nix-profile/share:/nix/var/nix/profiles/default/share DISPLAY=:0 WAYLAND_DISPLAY=wayland-1
-    ERFASST als Bilder: /usr/bin/eog '/home/USER/Bilder/Urlaub 2026/Foto 1.png'
-    ERFASST als Bilder: /usr/bin/eog '/home/USER/Bilder/Urlaub 2026/Foto 2.png'
-        gefunden ueber Fenstertitel 'Foto 2.png'
-    ERFASST als Bilder: /usr/bin/eog '/home/USER/Bilder/Urlaub 2026/Foto 3.png'
-        gefunden ueber Fenstertitel 'Foto 3.png'
-    ERFASST als Bilder: /usr/bin/eog '/home/USER/Bilder/Urlaub 2026/Foto 4.png'
-        gefunden ueber Fenstertitel 'Foto 4.png'
-    ERFASST als Bilder: /usr/bin/eog '/home/USER/Bilder/Urlaub 2026/Foto 5.png'
-        gefunden ueber Fenstertitel 'Foto 5.png'
+    open:    -
+    Starter: -  (unknown)
+    Look: XDG_DATA_DIRS=/usr/local/share:/usr/share:/root/.nix-profile/share:/nix/var/nix/profiles/default/share DISPLAY=:0 WAYLAND_DISPLAY=wayland-1
+    RECORDED as Images: /usr/bin/eog '/home/USER/Pictures/Holiday 2026/Photo 1.png'
+    RECORDED as Images: /usr/bin/eog '/home/USER/Pictures/Holiday 2026/Photo 2.png'
+        found via window title 'Photo 2.png'
+    RECORDED as Images: /usr/bin/eog '/home/USER/Pictures/Holiday 2026/Photo 3.png'
+        found via window title 'Photo 3.png'
+    RECORDED as Images: /usr/bin/eog '/home/USER/Pictures/Holiday 2026/Photo 4.png'
+        found via window title 'Photo 4.png'
+    RECORDED as Images: /usr/bin/eog '/home/USER/Pictures/Holiday 2026/Photo 5.png'
+        found via window title 'Photo 5.png'
 ```
 
 After `kill` (one signal for the one process) and `restore`, all five images are open again, maximized:
 
 ```text
-Darstellung: keine Desktop-Sitzung gefunden - wie beim Speichern
-[  1/5] Bilder             OK    /home/USER/Bilder/Urlaub 2026/Foto 1.png
-[  2/5] Bilder             OK    /home/USER/Bilder/Urlaub 2026/Foto 2.png
-[  3/5] Bilder             OK    /home/USER/Bilder/Urlaub 2026/Foto 3.png
-[  4/5] Bilder             OK    /home/USER/Bilder/Urlaub 2026/Foto 4.png
-[  5/5] Bilder             OK    /home/USER/Bilder/Urlaub 2026/Foto 5.png
-Maximiere 5 Fenster (bis 20 s) ...
-            MAX      eog: Foto 1.png - maximiert
-            MAX      eog: Foto 2.png - maximiert
-            MAX      eog: Foto 3.png - maximiert
-            MAX      eog: Foto 4.png - maximiert
-            MAX      eog: Foto 5.png - maximiert
+Look: no desktop session found - as when saved
+[  1/5] Images             OK    /home/USER/Pictures/Holiday 2026/Photo 1.png
+[  2/5] Images             OK    /home/USER/Pictures/Holiday 2026/Photo 2.png
+[  3/5] Images             OK    /home/USER/Pictures/Holiday 2026/Photo 3.png
+[  4/5] Images             OK    /home/USER/Pictures/Holiday 2026/Photo 4.png
+[  5/5] Images             OK    /home/USER/Pictures/Holiday 2026/Photo 5.png
+Maximize / fullscreen: 5 window(s) (up to 20 s)
+            MAX      eog: Photo 1.png - maximized
+            MAX      eog: Photo 2.png - maximized
+            MAX      eog: Photo 3.png - maximized
+            MAX      eog: Photo 4.png - maximized
+            MAX      eog: Photo 5.png - maximized
 
-Ergebnis: 5 gestartet, 0 fehlgeschlagen. Log: /home/USER/m/s15c/logs/session-snap.log
-Alt-Tab-Reihenfolge wie beim Speichern: 5 von 5 Fenstern geordnet
+Result: 5 started, 0 failed. Log: /home/USER/m/s15c/logs/session-snap.log
+Alt-Tab order as when saved: 5 of 5 window(s) arranged
 ```
 
 **Limits.** The method needs COSMIC (window list) and a viewer that shows the file name in its window title; eog, Loupe and nomacs do. Without the window list, session-snap behaves as before and records the image of the command line.
@@ -1151,7 +1151,7 @@ A program takes its look — theme, light or dark variant, toolkit backend — p
 **Since 1.6.1 restored programs take these variables from the desktop session** — from a running session process, in this order: `cosmic-panel`, `cosmic-app-list`, `cosmic-files`, `cosmic-launcher`, `cosmic-session` (and the shells of GNOME, KDE, Xfce). Thus a restored program looks exactly like one started from the dock: dark when the system is dark, light when it is light — also when the snapshot was taken in the other mode. The restore prints which session process served as the template (format of the line; the PID varies):
 
 ```text
-Darstellung (Theme, hell/dunkel) wie die Desktop-Sitzung: cosmic-panel (PID 2481)
+Look (theme, light/dark) as in the desktop session: cosmic-panel (PID 2481)
 ```
 
 Only these variables are copied; the rest of the environment stays as it is: `GTK_*`, `GDK_*`, `QT_*`, `ADW_*`, `GSETTINGS_*`, `XCURSOR_*`, `XDG_CURRENT_DESKTOP`, `XDG_SESSION_DESKTOP`, `XDG_SESSION_TYPE`, `XDG_DATA_DIRS`, `XDG_CONFIG_DIRS`, `XDG_DATA_HOME`, `XDG_CONFIG_HOME`, `DESKTOP_SESSION`, `LANG`, `LANGUAGE`, `LC_*`, `NO_AT_BRIDGE`. Snapshots store the same variables of each recorded program (field `env`, since 1.5.1); they are used only when no desktop session is found, e.g. over SSH. The rest of the environment is never stored, because it may contain tokens or passwords.
@@ -1159,11 +1159,11 @@ Only these variables are copied; the rest of the environment stays as it is: `GT
 `diagnose` prints the template process and every variable that differs between it and the terminal (format of the lines; values abbreviated):
 
 ```text
-Desktop-Sitzung (Vorlage fuer Darstellung): cosmic-panel PID 2481
-    GTK_THEME: Sitzung=… Terminal=(nicht gesetzt)
+Desktop session (template for the look): cosmic-panel PID 2481
+    GTK_THEME: session=… terminal=(not set)
 ```
 
-Which variable causes the difference on the target system was not determined; the method covers the whole group. If a restored program still looks different and `diagnose` reports "keine Abweichung zum Terminal", the cause is not in the environment.
+Which variable causes the difference on the target system was not determined; the method covers the whole group. If a restored program still looks different and `diagnose` reports "no difference to the terminal", the cause is not in the environment.
 
 <a id="sec-order"></a>
 
@@ -1186,7 +1186,7 @@ session-snap watch --stop       # end it (it starts again at the next login)
 ```
 
 ```text
-Mitschreiber: laeuft NICHT; Autostart: nein
+Watcher: NOT running; autostart: no
 ```
 
 Only an activation changes the order. Browsing the switcher and cancelling it with Esc, or minimizing a window, changes nothing — as in the switcher itself.
@@ -1196,60 +1196,60 @@ Only an activation changes the order. Browsing the switcher and cancelling it wi
 `save` reads the windows from the compositor, takes the order from `order.json` **if the background process runs**, and stores in every entry its position (`order`, 0 = oldest). Windows are assigned to entries by the file name in the window title (videos, images) or by the app_id (other programs). If the background process does **not** run, the **fallback** applies: the order in which the windows were opened, with the active window in front. `save` reports which source was used, and the snapshot keeps it (`order_source`):
 
 ```text
-Alt-Tab-Reihenfolge: 4 Fenster - vom Mitschreiber (session-snap watch)
-Alt-Tab-Reihenfolge: 5 Fenster - Mitschreiber laeuft nicht: Reihenfolge des Oeffnens, aktives Fenster vorne
+Alt-Tab order: 4 window(s) - from the watcher (session-snap watch)
+Alt-Tab order: 5 window(s) - watcher not running: order of opening, active window in front
 ```
 
 ## Restoring
 
 After choosing what to start, the restore asks for the order ([order menu](#sec-ui)):
 
-1. **Wie beim Speichern** — the programs are started in the recorded order, and afterwards all windows of the snapshot are **activated one after another, oldest first**. Windows that were already open and belong to the snapshot are activated too, so they return between their former neighbours. Windows that are not in the snapshot are not touched and end up behind.
-2. **Nicht aendern** — new windows simply appear in front.
+1. **As when saved** — the programs are started in the recorded order, and afterwards all windows of the snapshot are **activated one after another, oldest first**. Windows that were already open and belong to the snapshot are activated too, so they return between their former neighbours. Windows that are not in the snapshot are not touched and end up behind.
+2. **Do not change** — new windows simply appear in front.
 
 With `--all` there is no question; `order` in `config.ini` decides (default `saved`), and `--order keep` switches it off for one call. If nothing has to be started, the windows can still be ordered.
 
-Real run against cosmic-comp with the real mpv, VLC and image viewer: the user switched in the order *Foto 1, Clip 2, Clip 1, Foto 2*; everything was saved, terminated and restored:
+Real run against cosmic-comp with the real mpv, VLC and image viewer: the user switched in the order *Photo 1, Clip 2, Clip 1, Photo 2*; everything was saved, terminated and restored:
 
 ```text
-Mitschreiber: laeuft (PID 2545); Autostart: nein
-Reihenfolge zuletzt geschrieben vor 1 s: /home/USER/o17/data/order.json
-user switching: [('eog', 'Foto 1.png'), ('vlc', 'Clip 2.mkv - VLC media player'), ('mpv', 'Clip 1.mkv - mpv'), ('eog', 'Foto 2.png')]
+Watcher: running (PID 2545); autostart: no
+Order last written 1 s ago: /home/USER/o17/data/order.json
+user switching: [('eog', 'Photo 1.png'), ('vlc', 'Clip 2.mkv - VLC media player'), ('mpv', 'Clip 1.mkv - mpv'), ('eog', 'Photo 2.png')]
 ### order.json (watcher):
-['Foto 1.png', 'Clip 2.mkv - VLC media player', 'Clip 1.mkv - mpv', 'Foto 2.png']
-Alt-Tab-Reihenfolge: 4 Fenster - vom Mitschreiber (session-snap watch)
-Gespeichert: /home/USER/o17/data/snapshots/session-snap_2026-10-28_22-17-34.json  (4 Eintraege)
-Ergebnis: 3 beendet, 0 laufen weiter. Log: /home/USER/o17/data/logs/session-snap.log
+['Photo 1.png', 'Clip 2.mkv - VLC media player', 'Clip 1.mkv - mpv', 'Photo 2.png']
+Alt-Tab order: 4 window(s) - from the watcher (session-snap watch)
+Saved: /home/USER/o17/data/snapshots/session-snap_2026-10-28_22-17-34.json  (4 entries)
+Result: 3 ended, 0 still running. Log: /home/USER/o17/data/logs/session-snap.log
 ### restore:
-Darstellung: keine Desktop-Sitzung gefunden - wie beim Speichern
-[  1/4] Bilder             OK    /home/USER/Bilder/Urlaub 2026/Foto 1.png
+Look: no desktop session found - as when saved
+[  1/4] Images             OK    /home/USER/Pictures/Holiday 2026/Photo 1.png
 [  2/4] Videos             OK    /home/USER/Videos/Clip 2.mkv  [--start-paused --no-one-instance-when-started-from-file]
 [  3/4] Videos             OK    /home/USER/Videos/Clip 1.mkv  [--pause]
-[  4/4] Bilder             OK    /home/USER/Bilder/Urlaub 2026/Foto 2.png
-Maximiere 4 Fenster (bis 20 s) ...
+[  4/4] Images             OK    /home/USER/Pictures/Holiday 2026/Photo 2.png
+Maximize / fullscreen: 4 window(s) (up to 20 s)
 
-Ergebnis: 4 gestartet, 0 fehlgeschlagen. Log: /home/USER/o17/data/logs/session-snap.log
-Alt-Tab-Reihenfolge wie beim Speichern: 4 von 4 Fenstern geordnet
+Result: 4 started, 0 failed. Log: /home/USER/o17/data/logs/session-snap.log
+Alt-Tab order as when saved: 4 of 4 window(s) arranged
 ### order.json after restore:
-['Foto 1.png', 'Clip 2.mkv - VLC media player', 'Clip 1.mkv - mpv', 'Foto 2.png']
-Mitschreiber: laeuft (PID 2545); Autostart: nein
-Reihenfolge zuletzt geschrieben vor 1 s: /home/USER/o17/data/order.json
-Mitschreiber beendet.
+['Photo 1.png', 'Clip 2.mkv - VLC media player', 'Clip 1.mkv - mpv', 'Photo 2.png']
+Watcher: running (PID 2545); autostart: no
+Order last written 1 s ago: /home/USER/o17/data/order.json
+Watcher stopped.
 ```
 
-Second run: *Clip 1* was already open again, and an unrelated video *Clip 3* was opened after it. After the restore, *Clip 3* stands behind, and *Clip 1* is back between *Clip 2* and *Foto 2*. The last line shows the fallback when the background process does not run:
+Second run: *Clip 1* was already open again, and an unrelated video *Clip 3* was opened after it. After the restore, *Clip 3* stands behind, and *Clip 1* is back between *Clip 2* and *Photo 2*. The last line shows the fallback when the background process does not run:
 
 ```text
 ### before:
 ['Clip 1.mkv - mpv', 'Clip 3.mkv - mpv']
-[  1/3] Bilder             OK    /home/USER/Bilder/Urlaub 2026/Foto 1.png
+[  1/3] Images             OK    /home/USER/Pictures/Holiday 2026/Photo 1.png
 [  2/3] Videos             OK    /home/USER/Videos/Clip 2.mkv  [--start-paused --no-one-instance-when-started-from-file]
-[  3/3] Bilder             OK    /home/USER/Bilder/Urlaub 2026/Foto 2.png
-Alt-Tab-Reihenfolge wie beim Speichern: 4 von 4 Fenstern geordnet
+[  3/3] Images             OK    /home/USER/Pictures/Holiday 2026/Photo 2.png
+Alt-Tab order as when saved: 4 of 4 window(s) arranged
 ### after:
-['Clip 3.mkv - mpv', 'Foto 1.png', 'Clip 2.mkv - VLC media player', 'Clip 1.mkv - mpv', 'Foto 2.png']
+['Clip 3.mkv - mpv', 'Photo 1.png', 'Clip 2.mkv - VLC media player', 'Clip 1.mkv - mpv', 'Photo 2.png']
 ### fallback without watcher (save):
-Alt-Tab-Reihenfolge: 5 Fenster - Mitschreiber laeuft nicht: Reihenfolge des Oeffnens, aktives Fenster vorne
+Alt-Tab order: 5 window(s) - watcher not running: order of opening, active window in front
 ```
 
 **Limits.** Every activation raises the window briefly (about 0.15 s per window). A window on another workspace switches COSMIC to that workspace. A window whose title does not (yet) contain its file name at the moment of saving gets no position and stays behind — observed once in the runs with a window that had just opened. The switcher keeps its own list; if the launcher itself is restarted, it starts again in creation order.
@@ -1269,7 +1269,7 @@ Table: Keys of the section `[session-snap]` in config.ini.
 | Key | Default | Meaning |
 |-----|---------|---------|
 | `exclude` | built-in list | additional programs / Flatpak IDs that are never recorded ([fnmatch](glossary.md#gl-fnmatch) patterns) |
-| `include` | — | programs always recorded as *Sonstige*, even without a desktop entry |
+| `include` | — | programs always recorded as *Other programs*, even without a desktop entry |
 | `protect` | — | patterns matched against the **full command line**; matching processes are never terminated |
 | `image_viewers` | built-in list | additional binary names treated as image viewers |
 | `video_players` | built-in list | additional binary names treated as video players |
@@ -1317,7 +1317,7 @@ eog = --fullscreen
 nomacs = --fullscreen
 ```
 
-Lists are separated by commas or newlines. The built-in exclusions (`DEFAULT_EXCLUDE` in the source) cover COSMIC panel and applet processes, portals and helper daemons. The exact process names of COSMIC components were **not** verified on a live COSMIC desktop. If a COSMIC helper appears under *Sonstige*, add its name to `exclude`.
+Lists are separated by commas or newlines. The built-in exclusions (`DEFAULT_EXCLUDE` in the source) cover COSMIC panel and applet processes, portals and helper daemons. The exact process names of COSMIC components were **not** verified on a live COSMIC desktop. If a COSMIC helper appears under *Other programs*, add its name to `exclude`.
 
 `programs.ini` is written by the tool itself and normally not edited by hand; its format is described in the [data model](developer.md#sec-datamodel).
 
@@ -1332,7 +1332,7 @@ Each use case states the goal, the command, a diagram, the expected result and t
 **Goal:** record the current state before shutting down, without unwanted entries.
 
 ```bash
-session-snap save -l "Abend"
+session-snap save -l "Evening"
 ```
 
 ```mermaid
@@ -1343,7 +1343,7 @@ sequenceDiagram
     participant S as session-snap
     participant P as /proc
     participant F as session-snap.d/snapshots/
-    U->>S: save -l "Abend"
+    U->>S: save -l "Evening"
     S->>P: scan processes (cmdline, cwd, exe, fd, stat)
     P-->>S: process table
     S->>S: classify: videos, images, browsers, rest
@@ -1352,17 +1352,17 @@ sequenceDiagram
     S->>F: write session-snap_DATE_TIME.json.tmp
     S->>F: os.replace to session-snap_DATE_TIME.json
     S->>F: append to logs/session-snap.log
-    S-->>U: "Gespeichert: … (n Eintraege)"
+    S-->>U: "Saved: … (n entries)"
 ```
 
-**Expected result:** a new file `session-snap_<date>_<time>.json` with only the selected entries and the label `Abend`; a log line `snapshot saved`. *Verified by:* T04, T13, T18.
+**Expected result:** a new file `session-snap_<date>_<time>.json` with only the selected entries and the label `Evening`; a log line `snapshot saved`. *Verified by:* T04, T13, T18.
 
 ## UC2 — Save without questions
 
 **Goal:** one-step capture, e.g. from a keyboard shortcut or another script.
 
 ```bash
-session-snap save -y -l "Schnellsicherung"
+session-snap save -y -l "Quick save"
 ```
 
 ```mermaid
@@ -1398,9 +1398,9 @@ sequenceDiagram
     loop each remaining entry (delay 0.4 s)
         S->>S: binary present? file present?
         S->>A: double fork + setsid + exec(cmd) in cwd
-        S-->>U: "[i/n] Kategorie OK path"
+        S-->>U: "[i/n] category OK path"
     end
-    S-->>U: "Ergebnis: x gestartet, y fehlgeschlagen"
+    S-->>U: "Result: x started, y failed"
     S->>S: maximize, Alt-Tab order: activate oldest first
 ```
 
@@ -1424,11 +1424,11 @@ sequenceDiagram
         U->>S: Enter
     end
     S->>U: scope menu
-    U->>S: 2 (Auswahl treffen)
+    U->>S: 2 (Choose … (checklist))
     S->>U: checklist, running entries deselected
     U->>S: n (none), Down, Down, Up, Space, Enter
     S->>S: start only the selected entries
-    S-->>U: "Ergebnis: 1 gestartet, 0 fehlgeschlagen"
+    S-->>U: "Result: 1 started, 0 failed"
 ```
 
 **Expected result:** exactly the selected entries are started. *Verified by:* T18, which sends this key sequence through a pseudo-terminal.
@@ -1439,7 +1439,7 @@ sequenceDiagram
 session-snap restore -s latest
 ```
 
-Then choose 3 (*Nur Videos*), 4 (*Nur Bilder*), 5 (*Nur Browser*) or 6 (*Nur Sonstige*).
+Then choose 3 (*Only videos*), 4 (*Only images*), 5 (*Only browsers*) or 6 (*Only other*).
 
 ```mermaid
 %% caption: UC5 — category filter in the scope menu
@@ -1482,7 +1482,7 @@ sequenceDiagram
         S->>B: SIGKILL
         B-->>P: terminated by the kernel
     else no --force
-        S-->>S: report "1 laufen weiter", exit code 1
+        S-->>S: report "1 still running", exit code 1
     end
 ```
 
@@ -1490,10 +1490,10 @@ sequenceDiagram
 
 **Comparison with what is open now (since 2.0.0).** The snapshot decides which programs are offered, but session-snap compares the selection with the current state before it signals anything:
 
-* If more entries of the chosen categories are open than the snapshot holds (for example 17 images open, 2 in the snapshot), it asks: **[1]** save a new snapshot first ("vor dem Beenden"), then terminate all open entries of these categories; **[2]** terminate only the snapshot's entries; **[3]** cancel.
-* A process always ends as a whole. If it shows more than was chosen — an image viewer with one process for all its windows, a browser that shows an image — the extra windows are listed ("eog (PID …) schliesst auch 15 weitere(s): …") and confirmed first.
-* A browser among the targets of a selection without the category *Browser* is terminated only after the explicit question "Browser wirklich beenden?"; without a terminal it stays open.
-* If the window list of the compositor is not available (heavy load), every capture says so ("ACHTUNG: Fensterliste nicht verfuegbar … Zahl der Bilder unvollstaendig"); saving asks before writing such an incomplete snapshot. The window list is requested twice, with 2 s and 6 s.
+* If more entries of the chosen categories are open than the snapshot holds (for example 17 images open, 2 in the snapshot), it asks: **[1]** save a new snapshot first ("before terminating"), then terminate all open entries of these categories; **[2]** terminate only the snapshot's entries; **[3]** cancel.
+* A process always ends as a whole. If it shows more than was chosen — an image viewer with one process for all its windows, a browser that shows an image — the extra windows are listed ("eog (PID …) also closes 15 other(s): …") and confirmed first.
+* A browser among the targets of a selection without the category *Browsers* is terminated only after the explicit question "Really terminate the browser?"; without a terminal it stays open.
+* If the window list of the compositor is not available (heavy load), every capture says so ("WARNING: window list not available … Number of images incomplete"); saving asks before writing such an incomplete snapshot. The window list is requested twice, with 2 s and 6 s.
 * The log records the menu choice with all counts and every fallback.
 
 **Expected result:** all matched programs exit. Programs that do not react are reported and receive SIGKILL only with `--force`. The script and its terminal are never terminated. *Verified by:* T19–T23, T80–T86.
@@ -1503,7 +1503,7 @@ sequenceDiagram
 Before switching off:
 
 ```bash
-session-snap save -y --kill -l "Feierabend"
+session-snap save -y --kill -l "Evening"
 ```
 
 After booting and logging in:
@@ -1520,7 +1520,7 @@ sequenceDiagram
     participant S as session-snap
     participant A as Programs
     participant F as Snapshot
-    U->>S: save -y --kill -l Feierabend
+    U->>S: save -y --kill -l Evening
     S->>F: write snapshot
     S->>A: SIGTERM to the saved programs
     A-->>S: exited
@@ -1546,39 +1546,39 @@ Output of `show` for the test snapshot:
 
 ```text
 # ~/scripts/session-snap.d/snapshots/session-snap_2026-10-28_22-13-59.json
-# erstellt 2026-10-28T22:13:59  Sitzung /
+# created 2026-10-28T22:13:59  session /
 
 == Videos (1) ==
   vlc (PID 212)
-      Datei:  ~/Videos/Urlaub 2026/Tag 3 - Bootstour zur Insel mit sehr langem Dateinamen 1080p.mkv
-      Befehl: ~/bin/vlc '~/Videos/Urlaub 2026/Tag 3 - Bootstour zur Insel mit sehr langem Dateinamen 1080p.mkv'
-      Umgebung: wie beim Speichern
+      File:    ~/Videos/Holiday 2026/Day 3 - boat trip to the island with a very long file name 1080p.mkv
+      Command: ~/bin/vlc '~/Videos/Holiday 2026/Day 3 - boat trip to the island with a very long file name 1080p.mkv'
+      Environment: as when saved
 
-== Bilder (2) ==
+== Images (2) ==
   eog (PID 213)
-      Datei:  ~/Bilder/animation.gif
-      Befehl: ~/bin/eog ~/Bilder/animation.gif
-      Original: ~/bin/eog '~/Bilder/Screenshots/Bildschirmfoto vom 2026-10-14 20-41-07.png' ~/Bilder/animation.gif
-      Umgebung: wie beim Speichern
+      File:    ~/Pictures/animation.gif
+      Command: ~/bin/eog ~/Pictures/animation.gif
+      Original: ~/bin/eog '~/Pictures/Screenshots/Screenshot from 2026-10-14 20-41-07.png' ~/Pictures/animation.gif
+      Environment: as when saved
   eog (PID 213)
-      Datei:  ~/Bilder/Screenshots/Bildschirmfoto vom 2026-10-14 20-41-07.png
-      Befehl: ~/bin/eog '~/Bilder/Screenshots/Bildschirmfoto vom 2026-10-14 20-41-07.png'
-      Original: ~/bin/eog '~/Bilder/Screenshots/Bildschirmfoto vom 2026-10-14 20-41-07.png' ~/Bilder/animation.gif
-      Umgebung: wie beim Speichern
+      File:    ~/Pictures/Screenshots/Screenshot from 2026-10-14 20-41-07.png
+      Command: ~/bin/eog '~/Pictures/Screenshots/Screenshot from 2026-10-14 20-41-07.png'
+      Original: ~/bin/eog '~/Pictures/Screenshots/Screenshot from 2026-10-14 20-41-07.png' ~/Pictures/animation.gif
+      Environment: as when saved
 
-== Browser (2) ==
+== Browsers (2) ==
   chrome (PID 215)
-      Befehl: ~/bin/chrome --profile-directory=Default
-      Umgebung: wie beim Speichern
+      Command: ~/bin/chrome --profile-directory=Default
+      Environment: as when saved
   Claude (PID 215)
-      Befehl: ~/bin/chrome -c 'import time;time.sleep(600)' --profile-directory=Default --app-id=fmpnliohjhemenmnlpbfagaolkdacoja
-      Umgebung: wie beim Speichern
+      Command: ~/bin/chrome -c 'import time;time.sleep(600)' --profile-directory=Default --app-id=fmpnliohjhemenmnlpbfagaolkdacoja
+      Environment: as when saved
 
-== Sonstige Programme (1) ==
+== Other programs (1) ==
   cosmic-edit (PID 214)
-      Datei:  ~/Dokumente/notizen.txt
-      Befehl: ~/bin/cosmic-edit ~/Dokumente/notizen.txt
-      Umgebung: wie beim Speichern
+      File:    ~/Documents/notes.txt
+      Command: ~/bin/cosmic-edit ~/Documents/notes.txt
+      Environment: as when saved
 ```
 
 **Expected result:** output only; no program is started or signalled. *Verified by:* T17, T20.
@@ -1590,9 +1590,9 @@ Output of `show` for the test snapshot:
 %% width: 60%
 flowchart TD
     A["entry to start"] --> B{"binary found?<br/>(PATH or absolute)"}
-    B -- no --> E1["FEHL: Programm nicht gefunden"]
+    B -- no --> E1["FAIL: program not found"]
     B -- yes --> C{"file still exists?<br/>(videos/images)"}
-    C -- no --> E2["FEHL: Datei fehlt"]
+    C -- no --> E2["FAIL: file missing"]
     C -- yes --> D{"working directory<br/>exists?"}
     D -- no --> H["use home directory"] --> S
     D -- yes --> S["double fork + exec: OK"]
@@ -1603,12 +1603,12 @@ Table: Error cases and behaviour.
 
 | Situation | Behaviour | Test |
 |--------------------------|--------------------------------|--------------|
-| File deleted or renamed since the snapshot | `Datei fehlt`; the other entries still start; exit code 1 | T16 |
-| Program uninstalled | `Programm nicht gefunden`; exit code 1 | T27 |
+| File deleted or renamed since the snapshot | `file missing`; the other entries still start; exit code 1 | T16 |
+| Program uninstalled | `program not found`; exit code 1 | T27 |
 | Chosen program (programs.ini) uninstalled | warning, recorded program used | T33 |
 | No graphical session (`WAYLAND_DISPLAY`/`DISPLAY` unset, e.g. SSH) | warning and question before starting | `run_launches()` |
 | Started as root or with sudo | abort with a message | T10 |
-| Corrupt snapshot file | `Snapshot unlesbar`, exit code 1 | `_load_or_report()` |
+| Corrupt snapshot file | `Snapshot unreadable`, exit code 1 | `_load_or_report()` |
 | Broken `config.ini` | warning, defaults used | T06 |
 
 ## UC10 — Close all browsers, keep Claude available
@@ -1620,7 +1620,7 @@ session-snap save -y -l "Browser"
 session-snap kill -s latest
 ```
 
-Choose 5 (*Nur Browser*) in the scope menu.
+Choose 5 (*Only browsers*) in the scope menu.
 
 ```mermaid
 %% caption: UC10 — browser termination with relaunch of the Claude app window
@@ -1636,7 +1636,7 @@ sequenceDiagram
     S->>L: read Exec line (same --app-id)
     S->>N: double fork + exec (launcher command)
     N-->>S: Claude window open
-    S-->>S: "Claude: neu gestartet"
+    S-->>S: "Claude: started again"
 ```
 
 **Expected result:** all browser processes have ended; a new Chrome process shows only the Claude window, unless Chrome's own startup setting reopens other windows. With `--no-relaunch`, nothing is started. *Verified by:* T28, T30.
@@ -1662,7 +1662,7 @@ sequenceDiagram
         S->>S: exec_tokens: %U replaced by the file path
         S->>M: double fork + exec
     end
-    S-->>S: "OK … [mit mpv.desktop]"
+    S-->>S: "OK … [with mpv.desktop]"
 ```
 
 **Expected result:** 13 mpv windows with the recorded files. A later restore recognises them as running. *Verified by:* T32.
@@ -1714,7 +1714,7 @@ sequenceDiagram
     S->>C: set_maximized (mpv window)
     S->>C: set_maximized (vlc window)
     C-->>S: state: maximized
-    S-->>S: "MAX mpv … maximiert", "MAX vlc … maximiert"
+    S-->>S: "MAX mpv … maximized", "MAX vlc … maximized"
 ```
 
 **Expected result:** every video window maximized and paused; existing windows and windows of other programs unchanged. *Verified by:* T36, T39–T41 and the end-to-end runs E1–E3 ([verification](developer.md#sec-verification)).
@@ -1730,28 +1730,28 @@ session-snap diagnose
 %% width: 80%
 flowchart LR
     P["every process with a media/image file<br/>open or as argument, and every<br/>known player, viewer, browser"] --> Q{{"recorded?"}}
-    Q -- yes --> Y["ERFASST als …<br/>exact restart command"]
-    Q -- no --> N["NICHT erfasst: reason<br/>(child, exclude, no .desktop entry, …)"]
+    Q -- yes --> Y["RECORDED as …<br/>exact restart command"]
+    Q -- no --> N["NOT recorded: reason<br/>(child, exclude, no .desktop entry, …)"]
 ```
 
 Example output:
 
 ```text
-session-snap 1.7.0 diagnose - Sitzung ?/?
-Darstellung (session-snap selbst): XDG_DATA_DIRS=/nonexistent WAYLAND_DISPLAY=wayland-0
-Desktop-Sitzung (Vorlage fuer Darstellung): nicht gefunden
+session-snap 1.7.0 diagnose - session ?/?
+Look (session-snap itself): XDG_DATA_DIRS=/nonexistent WAYLAND_DISPLAY=wayland-0
+Desktop session (template for the look): not found
 gsettings org.gnome.desktop.interface color-scheme: No schemas installed
 gsettings org.gnome.desktop.interface gtk-theme: No schemas installed
-Mitschreiber (Alt-Tab-Reihenfolge): laeuft NICHT; Autostart: nein
-Fensterliste (COSMIC): nicht verfuegbar
+Watcher (Alt-Tab order): NOT running; autostart: no
+Window list (COSMIC): not available
 
 [1] PID 250  exe=/home/snaptest/bin/mpv  flatpak=-
-    argv:    /home/snaptest/bin/mpv -c 'import time;time.sleep(600)' --player-operation-mode=pseudo-gui -- file:///home/snaptest/Videos/Urlaub%202026/Tag%203%20-%20Bootstour%20zur%20Insel%20mit%20sehr%20langem%20Dateinamen%201080p.mkv
+    argv:    /home/snaptest/bin/mpv -c 'import time;time.sleep(600)' --player-operation-mode=pseudo-gui -- file:///home/snaptest/Videos/Holiday%202026/Day%203%20-%20boat%20trip%20to%20the%20island%20with%20a%20very%20long%20file%20name%201080p.mkv
     cwd:     /home/snaptest
-    offen:   -
-    Starter: -  (nicht ermittelbar)
-    Darstellung: XDG_DATA_DIRS=/nonexistent WAYLAND_DISPLAY=wayland-0
-    ERFASST als Videos: /home/snaptest/bin/mpv -c 'import time;time.sleep(600)' --player-operation-mode=pseudo-gui -- '/home/snaptest/Videos/Urlaub 2026/Tag 3 - Bootstour zur Insel mit sehr langem Dateinamen 1080p.mkv'
+    open:    -
+    Starter: -  (unknown)
+    Look: XDG_DATA_DIRS=/nonexistent WAYLAND_DISPLAY=wayland-0
+    RECORDED as Videos: /home/snaptest/bin/mpv -c 'import time;time.sleep(600)' --player-operation-mode=pseudo-gui -- '/home/snaptest/Videos/Holiday 2026/Day 3 - boat trip to the island with a very long file name 1080p.mkv'
 ```
 
 **Expected result:** a list that can be copied into an error report; nothing is started, saved or terminated. *Verified by:* T38.
@@ -1761,12 +1761,12 @@ Fensterliste (COSMIC): nicht verfuegbar
 **Goal:** five images were open in the GNOME image viewer (one process, five windows); after the restore all five must be open again.
 
 ```bash
-session-snap save -y -l "Bilder"
+session-snap save -y -l "Images"
 session-snap kill -s latest
 session-snap restore -s latest
 ```
 
-Choose 4 (*Nur Bilder*) in both menus.
+Choose 4 (*Only images*) in both menus.
 
 ```mermaid
 %% caption: UC15 — recovering the images of a single-instance viewer from its windows
@@ -1776,13 +1776,13 @@ sequenceDiagram
     participant P as /proc (eog process)
     participant C as COSMIC compositor
     participant X as recently-used.xbel
-    S->>P: argv: only "Foto 1.png", no open image files
+    S->>P: argv: only "Photo 1.png", no open image files
     S->>C: list windows (app_id, title)
-    C-->>S: eog: Foto 1.png … Foto 5.png
+    C-->>S: eog: Photo 1.png … Photo 5.png
     S->>P: fdinfo: inotify watches (inode, device)
     S->>X: recently used files of eog
     S->>S: resolve each title to a full path
-    S-->>S: 5 entries, 4 marked "Gefunden ueber: Fenstertitel"
+    S-->>S: 5 entries, 4 marked "Found via: window title"
 ```
 
 **Expected result:** `show` lists five images; after `kill` (one signal) and `restore`, five windows with the five images. *Verified by:* T42–T44, E4.
@@ -1804,11 +1804,11 @@ session-snap update
 
 ```bash
 session-snap watch --status
-session-snap save -y -l "Reihenfolge"
+session-snap save -y -l "Order"
 session-snap restore -s latest
 ```
 
-Choose the scope, then 1 (*Wie beim Speichern*).
+Choose the scope, then 1 (*As when saved*).
 
 ```mermaid
 %% caption: UC17 — recording and rebuilding the Alt-Tab order (timeline)
@@ -1826,7 +1826,7 @@ sequenceDiagram
     S->>C: windows (app_id, title)
     S->>F: positions from order.json into the entries
     Note over U,C: later: kill, reboot, …
-    U->>S: restore, "Wie beim Speichern"
+    U->>S: restore, "As when saved"
     S->>C: start programs in the recorded order, maximize
     loop windows of the snapshot, oldest first
         S->>C: activate(window, seat)
@@ -1844,16 +1844,16 @@ sequenceDiagram
 session-snap manage
 ```
 
-Choose a snapshot with ↑ ↓ and Enter, then *Umbenennen*, *Archivieren* or *Loeschen*. Item *→ Archiv anzeigen* switches to the archive, where *Aus dem Archiv zurueckholen* is offered.
+Choose a snapshot with ↑ ↓ and Enter, then *Rename*, *Archive* or *Delete*. Item *→ Show the archive* switches to the archive, where *Bring back from the archive* is offered.
 
 ```mermaid
 %% caption: UC18 — managing snapshots
 flowchart LR
     L["list (newest first)"] --> C{"action"}
-    C -->|Umbenennen| R["label inside the JSON<br/>(file name stays)"]
-    C -->|Archivieren| A["snapshots/archiv/<br/>(hidden from restore/kill)"]
-    C -->|Loeschen| D["question j/N<br/>→ file deleted"]
-    A -->|zurueckholen| L
+    C -->|Rename| R["label inside the JSON<br/>(file name stays)"]
+    C -->|Archive| A["snapshots/archive/<br/>(hidden from restore/kill)"]
+    C -->|Delete| D["question y/N<br/>→ file deleted"]
+    A -->|bring back| L
 ```
 
 **Expected result:** restore and kill offer only the snapshots that are not archived; the renamed snapshot shows its new label everywhere; a deleted snapshot is gone, the log names it. *Verified by:* T63.
@@ -1878,7 +1878,7 @@ flowchart TB
     C --> A["Claude/WhatsApp already reopened?<br/>then not started twice"]
 ```
 
-**Expected result:** Chrome opens every profile that was open, each with its windows and tabs; Firefox opens its last session; app windows appear once. The terminal prints one line per browser ("Chrome-Sitzung: Profile …", "Firefox-Sitzung …: wird wiederhergestellt"). *Verified by:* T65, T66 (simulated browsers); not yet confirmed with the real browsers on the target system.
+**Expected result:** Chrome opens every profile that was open, each with its windows and tabs; Firefox opens its last session; app windows appear once. The terminal prints one line per browser ("Chrome session: profiles …", "Firefox session …: is restored"). *Verified by:* T65, T66 (simulated browsers); not yet confirmed with the real browsers on the target system.
 
 ## UC20 — Terminate everything without questions about players
 
@@ -1888,7 +1888,7 @@ flowchart TB
 session-snap kill -s latest --all
 ```
 
-**Expected result:** every program receives SIGTERM; after the grace period, players and image viewers that are still running receive SIGKILL without a question ("Player/Bildbetrachter, keine ungespeicherten Daten"); for other programs the question appears only in an interactive run, or `--force` answers it in advance. The busy overlay is shown during the run. *Verified by:* T21, T59.
+**Expected result:** every program receives SIGTERM; after the grace period, players and image viewers that are still running receive SIGKILL without a question ("player/image viewer, no unsaved data"); for other programs the question appears only in an interactive run, or `--force` answers it in advance. The busy overlay is shown during the run. *Verified by:* T21, T59.
 
 <a id="sec-troubleshooting"></a>
 
@@ -1900,24 +1900,24 @@ Table: Symptoms, causes and actions.
 |------------------------|----------------------|--------------------------|
 | `session-snap: … ~/.local/bin/session-snap: No such file or directory` right after the migration | the open shell remembers the old location | `hash -r` or a new terminal |
 | `session-snap update` finds no newer release | the newest tag is installed already, or no network access to GitHub | `./install.sh --list` in the clone lists the tags |
-| "ACHTUNG: Fensterliste nicht verfuegbar" when saving or terminating | the compositor did not answer within 2 s and 6 s (heavy load) | wait until the load drops, then repeat; the image count is incomplete meanwhile |
-| Restored programs light although the desktop is dark | no session process found (e.g. SSH) or the cause is not an environment variable | `session-snap diagnose`: line "Desktop-Sitzung (Vorlage …)" |
+| "WARNING: window list not available" when saving or terminating | the compositor did not answer within 2 s and 6 s (heavy load) | wait until the load drops, then repeat; the image count is incomplete meanwhile |
+| Restored programs light although the desktop is dark | no session process found (e.g. SSH) or the cause is not an environment variable | `session-snap diagnose`: line "Desktop session (template …)" |
 | Alt-Tab order not restored | background process not running at save time (fallback used), or COSMIC not available | `session-snap watch --status`; `session-snap watch --start` |
-| "n von m Fenstern geordnet" with n < m | a window did not appear within `maximize_timeout`, or its title does not name its file | raise `maximize_timeout`; check titles with `diagnose` |
+| "n of m window(s) arranged" with n < m | a window did not appear within `maximize_timeout`, or its title does not name its file | raise `maximize_timeout`; check titles with `diagnose` |
 | Only one image of a viewer recorded | no COSMIC window list, or the viewer's titles do not contain file names | check the window list at the top of `diagnose` |
-| A COSMIC helper or another background program appears under *Sonstige* | it has a visible desktop entry | add its name to `exclude` in `config.ini` |
+| A COSMIC helper or another background program appears under *Other programs* | it has a visible desktop entry | add its name to `exclude` in `config.ini` |
 | A program you use is missing from the snapshot | no visible desktop entry, or binary name differs from `Exec` | add its name to `include`, `video_players` or `image_viewers` |
 | An installed viewer is not offered in the program menu | its desktop entry lacks `MimeType`, or it is `NoDisplay=true` | `grep MimeType /usr/share/applications/<name>.desktop` |
 | Claude is not started again after `kill` | no launcher entry with the same `--app-id`, or `--no-relaunch` | `grep -l -- '--app-id=' ~/.local/share/applications/*.desktop` |
 | Chrome reopens all old windows when Claude is relaunched | Chrome's startup setting restores the previous session | change Chrome's "on startup" setting, or use `--no-relaunch` |
-| `Datei fehlt` | file moved, renamed or on an unmounted drive | mount the drive or restore the file |
+| `file missing` | file moved, renamed or on an unmounted drive | mount the drive or restore the file |
 | Nothing starts, warning about missing graphical session | run from SSH or a TTY without Wayland | run in a terminal of the desktop session |
-| "Fenster werden nicht maximiert - …" | no Wayland session, not COSMIC, or inside a sandbox | run in a terminal of the COSMIC session; `echo "$WAYLAND_DISPLAY"` |
+| "Note: windows are not maximized - …" | no Wayland session, not COSMIC, or inside a sandbox | run in a terminal of the COSMIC session; `echo "$WAYLAND_DISPLAY"` |
 | Videos still start playing | player not listed in `[player-options]`, or `--play` used | add the player with its pause option |
 | Muting one VLC window sometimes mutes or unmutes another | VLC's PulseAudio output keeps no own mute state; a new audio stream gets the volume and mute state that WirePlumber stored for *all* VLC streams together [[vlcpulse]](#ref-vlcpulse), [[wpstream]](#ref-wpstream) | use VLC's ALSA output, which keeps volume and mute inside each VLC: `aout=alsa` in `~/.config/vlc/vlcrc` (see below) |
 | A VLC window jumps to the front at the end of a video and takes the keyboard focus | VLC option `qt-auto-raise` (default *Video*) raises the window for every new input [[vlcqt]](#ref-vlcqt) | `qt-auto-raise=0` in `~/.config/vlc/vlcrc` |
 | Images not borderless although fullscreen | viewer without an own fullscreen option (COSMIC image viewer) — only the compositor fullscreen applies | key `f` in the viewer; or use eog / nomacs |
-| Chrome reports "laeuft bereits" but no window is open | Chrome runs in the background without a window (≤ 1.7.5) | update; switch off "Continue running background apps" in Chrome |
+| Chrome reports "running already" but no window is open | Chrome runs in the background without a window (≤ 1.7.5) | update; switch off "Continue running background apps" in Chrome |
 | Chrome with Claude/WhatsApp not ended by `kill` | snapshot from a plain Chrome start, running Chrome started through an app (≤ 1.7.7) | update to 1.7.8 or later |
 | Chrome session not restored | Chrome still had a window (e.g. Claude) when restoring, or no COSMIC window list | close Chrome completely first, then restore |
 | Firefox session not restored | Firefox ran with that profile during the restore, or the profile was not detected at save | `session-snap show`: profile line under the Firefox entry |
@@ -1949,7 +1949,7 @@ The last command must print the three lines without `#`. Applied and confirmed o
 * **Alt-Tab order:** see the limits in [Alt-Tab order](#sec-order); the order of unrelated windows is not changed.
 * **Appearance:** only environment variables are adjusted ([appearance](#sec-look)).
 * **Shared browser process:** normal Chrome windows and the Claude app window cannot be terminated separately ([browsers](#sec-browser)).
-* **Category *Sonstige* is heuristic:** it relies on visible desktop entries ([troubleshooting](#sec-troubleshooting)).
+* **Category *Other programs* is heuristic:** it relies on visible desktop entries ([troubleshooting](#sec-troubleshooting)).
 * **Flatpak:** recognition relies on `/proc/<pid>/root/.flatpak-info`; its readability for sandboxed processes was not verified on a live system.
 * **Exec field codes:** `%i` (icon) and `%c` (translated name) are dropped instead of expanded ([Exec expansion](developer.md#sec-desktop)).
 * **Verification environment:** the end-to-end runs used a cosmic-comp built from source in a nested session without GPU, without `cosmic-panel` and without the real launcher. The autostart of the background process and the switcher's list were checked in the source code ([[cosmicsession]](#ref-cosmicsession), [[poplauncher]](#ref-poplauncher)), not on the live desktop.

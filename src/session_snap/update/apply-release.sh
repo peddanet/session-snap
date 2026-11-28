@@ -162,7 +162,11 @@ leftovers() {
 if [ "$LIST" -eq 0 ]; then
   mkdir -p "$LOG_DIR"
   LOG="$LOG_DIR/apply-release_$(date +%Y-%m-%d_%H-%M-%S).log"
-  exec > >(tee -a "$LOG") 2>&1
+  # tee makes standard output a pipe, and tools/output.sh, pytest and others colour
+  # only a terminal or with FORCE_COLOR; sed strips the codes for the log
+  # (dev-conventions reference/mediatools-apply-release.sh, bundle v21)
+  if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then export FORCE_COLOR=1; fi
+  exec > >(tee >(sed -u 's/\x1b\[[0-9;]*m//g' >> "$LOG")) 2>&1
   # shellcheck disable=SC2154  # rc is assigned inside the trap string
   trap 'rc=$?; echo; echo "FAILED in step: $STEP (line $LINENO, exit code $rc)"; echo "log: $LOG"' ERR
 fi
@@ -237,9 +241,9 @@ for line in "${FOUND[@]}"; do
   case "$release" in patch|minor|major|none) ;; *) echo "release=$release?"; exit 1 ;; esac
   echo "branch $branch from $base, release: $release - $message"
   if [ "$YES" -eq 0 ]; then
-    if [ "$release" = none ]; then question="in $base mergen (ohne Release)"; else
-      question="einspielen und als $release veroeffentlichen"; fi
-    read -r -p "$branch $question? [j/N] " answer || answer=""
+    if [ "$release" = none ]; then question="merge into $base (no release)"; else
+      question="apply and publish as $release"; fi
+    read -r -p "$branch $question? [y/N] " answer || answer=""
     [[ "$answer" =~ ^[jJyY]$ ]] || { echo "skipped: $branch"; rm -rf "$dir"; continue; }
   fi
 
@@ -249,30 +253,30 @@ for line in "${FOUND[@]}"; do
   want="$(info "$infofile" base_tree)"
   if [ -n "$want" ]; then
     [ "$(git rev-parse "$base^{tree}")" = "$want" ] \
-      || { echo "STOPP: $base differs from the base of the patch (tree $want)"; exit 1; }
+      || { echo "STOP: $base differs from the base of the patch (tree $want)"; exit 1; }
   fi
   while read -r bpath before _after; do
     [ "$(git rev-parse "$base:$bpath")" = "$before" ] \
-      || { echo "STOPP: $bpath on $base differs from the base of the patch"; exit 1; }
+      || { echo "STOP: $bpath on $base differs from the base of the patch"; exit 1; }
   done < <(sed -n 's/^blob=//p' "$infofile")
   if git rev-parse --quiet --verify "refs/heads/$branch" >/dev/null; then
-    echo "STOPP: branch $branch exists already - delete it: git branch -D $branch"; exit 1
+    echo "STOP: branch $branch exists already - delete it: git branch -D $branch"; exit 1
   fi
   git switch --quiet -c "$branch" "$base"
   if ! git am --quiet "$(dirname "$infofile")"/*.patch; then
     git am --abort 2>/dev/null || true
     git switch --quiet "$base"
     git branch --quiet -D "$branch"
-    echo "STOPP: the patches do not apply onto $base; nothing changed"; exit 1
+    echo "STOP: the patches do not apply onto $base; nothing changed"; exit 1
   fi
   want="$(info "$infofile" tree)"
   if [ -n "$want" ]; then
     [ "$(git rev-parse "HEAD^{tree}")" = "$want" ] \
-      || { echo "STOPP: result differs from the patch (tree $want) - check $branch"; exit 1; }
+      || { echo "STOP: result differs from the patch (tree $want) - check $branch"; exit 1; }
   fi
   while read -r bpath _before after; do
     [ "$(git rev-parse "HEAD:$bpath")" = "$after" ] \
-      || { echo "STOPP: $bpath after the patch differs - check $branch"; exit 1; }
+      || { echo "STOP: $bpath after the patch differs - check $branch"; exit 1; }
   done < <(sed -n 's/^blob=//p' "$infofile")
   git log --oneline "$base..HEAD"
 
