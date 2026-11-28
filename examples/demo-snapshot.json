@@ -67,11 +67,11 @@
    "program": "eog",
    "cmd": [
     "/usr/bin/eog",
-    "/home/USER/Demo/Bilder/Lorem 1.png"
+    "/home/USER/Demo/Pictures/Lorem 1.png"
    ],
    "cwd": "/home/USER",
    "files": [
-    "/home/USER/Demo/Bilder/Lorem 1.png"
+    "/home/USER/Demo/Pictures/Lorem 1.png"
    ],
    "pid": 4103,
    "start": 104103,
@@ -80,7 +80,7 @@
    "order": 2,
    "argv": [
     "eog",
-    "/home/USER/Demo/Bilder/Lorem 1.png"
+    "/home/USER/Demo/Pictures/Lorem 1.png"
    ]
   },
   {
@@ -88,11 +88,11 @@
    "program": "eog",
    "cmd": [
     "/usr/bin/eog",
-    "/home/USER/Demo/Bilder/Lorem 2.png"
+    "/home/USER/Demo/Pictures/Lorem 2.png"
    ],
    "cwd": "/home/USER",
    "files": [
-    "/home/USER/Demo/Bilder/Lorem 2.png"
+    "/home/USER/Demo/Pictures/Lorem 2.png"
    ],
    "pid": 4103,
    "start": 104103,
@@ -101,20 +101,20 @@
    "order": 3,
    "argv": [
     "eog",
-    "/home/USER/Demo/Bilder/Lorem 1.png"
+    "/home/USER/Demo/Pictures/Lorem 1.png"
    ],
-   "found_via": "Fenstertitel 'Lorem 2.png'"
+   "found_via": "window title 'Lorem 2.png'"
   },
   {
    "category": "image",
    "program": "eog",
    "cmd": [
     "/usr/bin/eog",
-    "/home/USER/Demo/Bilder/Ipsum 3.png"
+    "/home/USER/Demo/Pictures/Ipsum 3.png"
    ],
    "cwd": "/home/USER",
    "files": [
-    "/home/USER/Demo/Bilder/Ipsum 3.png"
+    "/home/USER/Demo/Pictures/Ipsum 3.png"
    ],
    "pid": 4103,
    "start": 104103,
@@ -123,20 +123,20 @@
    "order": 4,
    "argv": [
     "eog",
-    "/home/USER/Demo/Bilder/Lorem 1.png"
+    "/home/USER/Demo/Pictures/Lorem 1.png"
    ],
-   "found_via": "Fenstertitel 'Ipsum 3.png'"
+   "found_via": "window title 'Ipsum 3.png'"
   },
   {
    "category": "image",
    "program": "eog",
    "cmd": [
     "/usr/bin/eog",
-    "/home/USER/Demo/Bilder/Ipsum 4.png"
+    "/home/USER/Demo/Pictures/Ipsum 4.png"
    ],
    "cwd": "/home/USER",
    "files": [
-    "/home/USER/Demo/Bilder/Ipsum 4.png"
+    "/home/USER/Demo/Pictures/Ipsum 4.png"
    ],
    "pid": 4103,
    "start": 104103,
@@ -145,9 +145,9 @@
    "order": 5,
    "argv": [
     "eog",
-    "/home/USER/Demo/Bilder/Lorem 1.png"
+    "/home/USER/Demo/Pictures/Lorem 1.png"
    ],
-   "found_via": "Fenstertitel 'Ipsum 4.png'"
+   "found_via": "window title 'Ipsum 4.png'"
   },
   {
    "category": "browser",
@@ -168,11 +168,11 @@
    "program": "cosmic-edit",
    "cmd": [
     "/usr/bin/cosmic-edit",
-    "/home/USER/Demo/Dokumente/lorem-ipsum.txt"
+    "/home/USER/Demo/Documents/lorem-ipsum.txt"
    ],
    "cwd": "/home/USER",
    "files": [
-    "/home/USER/Demo/Dokumente/lorem-ipsum.txt"
+    "/home/USER/Demo/Documents/lorem-ipsum.txt"
    ],
    "pid": 4105,
    "start": 104105,

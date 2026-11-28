@@ -43,7 +43,7 @@ programs.
   selection with what is open now; windows that would close as a side effect are shown first.
 - **Progress display above all windows** while programs start or close: spinner, progress bar
   and time left; keyboard and mouse are blocked so a click cannot land in a window that is
-  just opening. Esc, Ctrl+C or the button *Abbrechen* cancel.
+  just opening. Esc, Ctrl+C or the button *Cancel* stop it.
 - **Entry in the application menu** with its own icon; it opens the menu in a terminal.
 - **Update and live update**: `session-snap update` installs a newer release; the running
   background process switches to it without a restart (`session-snap reload`).
@@ -102,7 +102,7 @@ While session-snap starts or closes programs, this card stays above all windows:
 
 ![Progress display during a restore](docs/images/progress-overlay.png)
 
-The screenshots show Lorem-ipsum demo data from `examples/`.
+The screenshots show Lorem-ipsum demo data from `examples/`: the terminal screens are captures of 2.2.3, the progress card is drawn after the texts and layout of `src/session_snap/overlay_gtk.py`.
 
 ## Documentation
 

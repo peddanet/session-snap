@@ -23,7 +23,7 @@ fullscreen = images
 order = saved
 # Longest wait for the windows to appear (seconds)
 maximize_timeout = 20
-# Progress display above all windows while session-snap works (button "Abbrechen",
+# Progress display above all windows while session-snap works (button "Cancel",
 # Esc / Ctrl+C): fullscreen = dim layer, blocks keyboard and mouse; corner = box in the upper
 # right corner, blocks the keyboard; notify = desktop notification; off = none (yes = fullscreen)
 overlay = fullscreen

@@ -149,14 +149,14 @@ def main() -> int:
     """
     target = Path(sys.argv[1]).expanduser().resolve() if len(sys.argv) > 1 \
         else HERE / "demo-media"
-    (target / "Bilder").mkdir(parents=True, exist_ok=True)
+    (target / "Pictures").mkdir(parents=True, exist_ok=True)
     (target / "Videos").mkdir(parents=True, exist_ok=True)
-    (target / "Dokumente").mkdir(parents=True, exist_ok=True)
-    (target / "Dokumente" / "lorem-ipsum.txt").write_text(LOREM, encoding="utf-8")
-    print(f"text   {target / 'Dokumente' / 'lorem-ipsum.txt'}")
+    (target / "Documents").mkdir(parents=True, exist_ok=True)
+    (target / "Documents" / "lorem-ipsum.txt").write_text(LOREM, encoding="utf-8")
+    print(f"text   {target / 'Documents' / 'lorem-ipsum.txt'}")
     for name, text, colour in IMAGES:
-        png(target / "Bilder" / name, text, colour)
-        print(f"image  {target / 'Bilder' / name}")
+        png(target / "Pictures" / name, text, colour)
+        print(f"image  {target / 'Pictures' / name}")
     for name, source in VIDEOS:
         dest = target / "Videos" / name
         if video(dest, source):

@@ -64,10 +64,10 @@ def fmt_eta(seconds: float) -> str:
         seconds: Estimated seconds left.
 
     Returns:
-        str: For example 'noch ca. 1:05 min'.
+        str: For example 'about 1:05 min left'.
     """
     s = max(int(seconds + 0.5), 0)
-    return f"noch ca. {s // 60}:{s % 60:02d} min"
+    return f"about {s // 60}:{s % 60:02d} min left"
 
 
 class OverlayWindow:  # pylint: disable=too-many-instance-attributes
@@ -123,7 +123,7 @@ class OverlayWindow:  # pylint: disable=too-many-instance-attributes
             self.spinner = Gtk.Label(label=TEXT_SPINNER[0])
             self.spinner.get_style_context().add_class("ssnap-title")
         GLib.timeout_add(60, self.tick)
-        self.title = Gtk.Label(label="session-snap arbeitet", xalign=0)
+        self.title = Gtk.Label(label="session-snap is working", xalign=0)
         self.title.get_style_context().add_class("ssnap-title")
         head.pack_start(self.spinner, False, False, 0)
         head.pack_start(self.title, True, True, 0)
@@ -131,9 +131,9 @@ class OverlayWindow:  # pylint: disable=too-many-instance-attributes
         self.text.set_line_wrap(True)
         self.progress = Gtk.ProgressBar(show_text=True)
         self.eta = Gtk.Label(label="", xalign=0)
-        hint = Gtk.Label(label="Bitte nicht eingreifen.  Esc oder Strg+C: Abbrechen", xalign=0)
+        hint = Gtk.Label(label="Please do not interfere.  Esc or Ctrl+C: cancel", xalign=0)
         hint.get_style_context().add_class("ssnap-hint")
-        button = Gtk.Button(label="Abbrechen")
+        button = Gtk.Button(label="Cancel")
         button.connect("clicked", lambda _b: self.cancel())
         for w in (head, self.text, self.progress, self.eta, hint):
             card.pack_start(w, False, False, 0)
@@ -238,7 +238,7 @@ class OverlayWindow:  # pylint: disable=too-many-instance-attributes
             return
         self.cancelled = True
         print("cancel", flush=True)
-        self.text.set_text("Wird abgebrochen …  (nochmals Esc: Anzeige sofort schliessen)")
+        self.text.set_text("Cancelling …  (Esc again: close this display at once)")
         GLib.timeout_add_seconds(CANCEL_GRACE, quit_once)
 
     def update(self, msg: dict) -> bool:
@@ -251,7 +251,7 @@ class OverlayWindow:  # pylint: disable=too-many-instance-attributes
             bool: False (GLib idle callback runs once).
         """
         if "title" in msg:
-            self.title.set_text(f"session-snap arbeitet: {msg['title']}")
+            self.title.set_text(f"session-snap is working: {msg['title']}")
         if "text" in msg:
             self.text.set_text(str(msg["text"]))
         if "keyboard" in msg:
