@@ -8,6 +8,26 @@ were delivered as single files and imported into the repository afterwards (see
 
 ## [Unreleased]
 
+## [2.2.2] - 2026-11-28
+
+### Changed
+
+- Development tools of dev-conventions bundle v23 (contains everything of v22):
+  - every question of `tools/release.sh` and `tools/check.sh` except the version part and the
+    release message can be answered before the run (`tools/answers.sh`,
+    `~/.config/dev-conventions/release.conf`, `~/.config/session-snap/release.conf`, options
+    such as `--publish=no`); the tests take the free threads without a question
+    (`TEST_WORKERS=free`); the output of pytest-xdist stays quiet;
+  - the time measurement of `tools/release.sh` lists the waiting for answers apart from the
+    time of the tool;
+  - `tools/check.sh` notes every passed gate per tree and skips it for the same content, so a
+    stopped run starts again at the first gate that has not passed;
+  - after a stop `tools/release.sh` keeps the local build and continues with `--resume` at the
+    failed step (same commit, no new CI run) or gives up with `--abandon`;
+  - `tests/test_apply_release.py` copies the bundle scripts listed in `tools/bundle.sha256`
+    into its test repository; the developer guide copies the privacy lists with
+    `cp --update=none`.
+
 ## [2.2.1] - 2026-11-28
 
 ### Changed

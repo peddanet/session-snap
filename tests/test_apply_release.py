@@ -21,6 +21,11 @@ from session_snap import cli
 from session_snap.update import ReleaseUpdater
 
 ROOT = Path(__file__).resolve().parent.parent
+# every bundle script the clone needs: the tools/ entries of tools/bundle.sha256,
+# so a new bundle file (like answers.sh of bundle v22) needs no change here
+BUNDLE_TOOLS = tuple(line.split()[1].removeprefix("tools/")
+                     for line in (ROOT / "tools" / "bundle.sha256").read_text(encoding="utf-8").splitlines()
+                     if line.split()[1].startswith("tools/"))
 SCRIPT = ROOT / "src" / "session_snap" / "update" / "apply-release.sh"
 FAKE_INSTALL = """#!/bin/sh
 mkdir -p "$HOME/.local/bin"
@@ -73,7 +78,7 @@ def fixture_setup(tmp_path: Path) -> dict[str, Path]:
     (repo / "pyproject.toml").write_text('[project]\nname = "session-snap"\n'
                                          'version = { attr = "session_snap.__version__" }\n')
     (repo / "tools").mkdir()
-    for name in ("release.sh", "same-code.sh", "output.sh"):
+    for name in BUNDLE_TOOLS:
         shutil.copy2(ROOT / "tools" / name, repo / "tools" / name)
     (repo / "install.sh").write_text(FAKE_INSTALL)
     (repo / "install.sh").chmod(0o755)

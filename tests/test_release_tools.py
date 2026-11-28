@@ -1,3 +1,4 @@
+# pylint: disable=too-many-lines  # one module for the script: fake gh, fixtures and all its tests
 """Tests of tools/github/release.sh (GitHub variant) and tools/same-code.sh (bundle).
 
 GitHub is replaced by a bare repository (origin) and a fake ``gh`` that keeps
@@ -199,7 +200,14 @@ def fixture_repo(tmp_path: Path) -> tuple[Path, dict[str, str]]:
                          ' > "$HOME/.local/bin/demo-tool"\n'
                          'chmod +x "$HOME/.local/bin/demo-tool"\n', encoding="utf-8")
     installer.chmod(0o755)
+    # the tests answer every question themselves: all answers "ask" (tools/answers.sh)
+    (tmp_path / "xdg" / "dev-conventions").mkdir(parents=True)
+    (tmp_path / "xdg" / "dev-conventions" / "release.conf").write_text(
+        "RELEASE_NOW=ask\nMERGE_ONLY=ask\nPUBLISH=ask\nINSTALL=ask\n", encoding="utf-8")
     env = dict(os.environ)
+    for name in ("TEST_WORKERS", "CHECK_WORKERS", "RELEASE_WAIT_FILE"):
+        env.pop(name, None)
+    env.update(XDG_CONFIG_HOME=str(tmp_path / "xdg"))
     env.update(HOME=str(home), GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.org",
                GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.org",
                GIT_CONFIG_NOSYSTEM="1", NO_COLOR="1", CHECK_CMD="true",
@@ -224,6 +232,7 @@ def fixture_repo(tmp_path: Path) -> tuple[Path, dict[str, str]]:
     (work / "tools").mkdir()
     shutil.copy2(GITHUB_RELEASE, work / "tools" / "release.sh")
     shutil.copy2(TOOLS / "output.sh", work / "tools" / "output.sh")
+    shutil.copy2(TOOLS / "answers.sh", work / "tools" / "answers.sh")
     shutil.copy2(TOOLS / "same-code.sh", work / "tools" / "same-code.sh")
     (work / ".gitignore").write_text("installed\n")
     for command in (["git", "switch", "-q", "-c", "main"], ["git", "add", "-A"],
@@ -679,6 +688,7 @@ def test_time_measurement(repo: tuple[Path, dict[str, str]]) -> None:
                       check=False)
     assert stopped.returncode == 1
     assert "Time measurement release.sh" in stopped.stdout and "Checks of PR #2" in stopped.stdout
+    release(work, env, "--abandon")
     answered = release(work, env, stdin="n\nn\n")
     assert "] Answer to: Build the release now?: " in answered.stdout
     assert "══ Time measurement" not in release(work, env, "--help").stdout
@@ -941,8 +951,8 @@ def test_parallel_work_stops_before_publishing(repo: tuple[Path, dict[str, str]]
     sh(work, env, "git", "cat-file", "-e", "feature/a:a.txt")  # the work is kept
 
 
-def test_failed_checks_leave_local_branches_as_on_origin(repo: tuple[Path, dict[str, str]]) -> None:
-    """Red checks: the local merge into develop is undone, a new run can start at once.
+def test_red_checks_keep_the_build_for_resume_or_abandon(repo: tuple[Path, dict[str, str]]) -> None:
+    """Red checks: the local merge stays, a new run is refused, --abandon restores origin's state.
 
     Args:
         repo: Prepared clone (fixture).
@@ -950,8 +960,110 @@ def test_failed_checks_leave_local_branches_as_on_origin(repo: tuple[Path, dict[
     work, env = repo
     commit(work, env, "feature/a", "develop", "a.txt")
     stopped = release(work, env | {"FAKE_GH_CHECKS": "1"}, "--merge-only", "--yes", check=False)
-    assert stopped.returncode == 1 and "back at the state of origin" in stopped.stdout
+    assert stopped.returncode == 1 and "tools/release.sh --resume" in stopped.stdout
+    assert "stopped at: required checks of" in stopped.stdout
+    assert (work / ".git" / "release-state").is_file()
+    refused = release(work, env, "--merge-only", "--yes", check=False)
+    assert refused.returncode == 1 and "a release run stopped at" in refused.stderr
+    release(work, env, "--abandon")
     assert sh(work, env, "git", "rev-parse", "develop").stdout == sh(
         work, env, "git", "rev-parse", "origin/develop").stdout
+    assert not (work / ".git" / "release-state").exists()
     release(work, env, "--merge-only", "--yes")
     sh(work, env, "git", "cat-file", "-e", "origin/develop:a.txt")
+
+
+def test_resume_continues_with_the_same_commit(repo: tuple[Path, dict[str, str]]) -> None:
+    """A stop at the checks of a release: --resume reuses commit, tag and pull request.
+
+    Args:
+        repo: Prepared clone (fixture).
+    """
+    work, env = repo
+    commit(work, env, "feature/a", "develop", "a.txt")
+    stopped = release(work, env | {"FAKE_GH_CHECKS": "1"}, "minor", "-m", "New", "--yes", check=False)
+    assert stopped.returncode == 1 and "--resume" in stopped.stdout
+    built = sh(work, env, "git", "rev-parse", "v1.2.0^{commit}").stdout.strip()
+    assert sh(work, env, "git", "rev-parse", "main").stdout.strip() == built
+    done = release(work, env, "--resume", "--yes")
+    assert "Resume v1.2.0 at: required checks of" in done.stdout and "v1.2.0 is published" in done.stdout
+    assert remote(work, env, "refs/tags/v1.2.0^{}") == built == remote(work, env, "refs/heads/main")
+    calls = (Path(env["FAKE_GH_DIR"]) / "calls").read_text(encoding="utf-8")
+    assert calls.count("pr create") == 1  # the pull request of the first run is reused
+    assert not (work / ".git" / "release-state").exists()
+    assert release(work, env, "--resume", check=False).returncode == 1
+
+
+def test_resume_refused_when_origin_moved(repo: tuple[Path, dict[str, str]], tmp_path: Path) -> None:
+    """Somebody pushed to develop after the stop: --resume refuses, --abandon is the way out.
+
+    Args:
+        repo: Prepared clone (fixture).
+        tmp_path: Temporary directory (fixture).
+    """
+    work, env = repo
+    commit(work, env, "feature/a", "develop", "a.txt")
+    release(work, env | {"FAKE_GH_CHECKS": "1"}, "minor", "-m", "New", "--yes", check=False)
+    other = tmp_path / "other"
+    sh(tmp_path, env, "git", "clone", "-q", "-b", "develop", env["FAKE_GH_ORIGIN"], str(other))
+    (other / "o.txt").write_text("other\n", encoding="utf-8")
+    sh(other, env, "git", "add", "-A")
+    sh(other, env, "git", "commit", "-qm", "other work")
+    sh(other, env, "git", "push", "-q", "origin", "develop")
+    refused = release(work, env, "--resume", "--yes", check=False)
+    assert refused.returncode == 1 and "changed on origin since the stop" in refused.stderr
+    abandoned = release(work, env, "--abandon")
+    assert "abandoned" in abandoned.stdout and not remote(work, env, "refs/tags/v1.2.0")
+    assert sh(work, env, "git", "tag", "--list", "v1.2.0").stdout == ""
+
+
+def test_answers_given_in_advance(repo: tuple[Path, dict[str, str]]) -> None:
+    """Built-in defaults, the project's file and options: given answers are printed, not asked.
+
+    Args:
+        repo: Prepared clone (fixture).
+    """
+    work, env = repo
+    conf = Path(env["XDG_CONFIG_HOME"])
+    (conf / "dev-conventions" / "release.conf").unlink()  # built-in defaults
+    commit(work, env, "feature/a", "develop", "a.txt")
+    done = release(work, env, "-m", "New", stdin="minor\ny\n")
+    assert "answers: RELEASE_NOW=yes  MERGE_ONLY=yes  PUBLISH=ask  INSTALL=yes  TEST_WORKERS=free" in done.stdout
+    assert "Build the release now? [y/N] y  (given: RELEASE_NOW=yes, default)" in done.stdout
+    assert "Install v1.2.0 now (./install.sh v1.2.0)? [y/N] y  (given: INSTALL=yes, default)" in done.stdout
+    assert (work / "installed").read_text().strip() == "v1.2.0"
+    (conf / "demo-tool").mkdir()
+    (conf / "demo-tool" / "release.conf").write_text("PUBLISH=yes  # this project\n", encoding="utf-8")
+    commit(work, env, "feature/b", "develop", "b.txt")
+    second = release(work, env, "patch", "-m", "Next", "--install=no")
+    assert "demo-tool/release.conf:1)" in second.stdout and "(given: PUBLISH=yes, " in second.stdout
+    assert "(given: INSTALL=no, option)" in second.stdout
+    assert remote(work, env, "refs/tags/v1.2.1") and (work / "installed").read_text().strip() == "v1.2.0"
+    (conf / "demo-tool" / "release.conf").write_text("PUBLISH=maybe\n", encoding="utf-8")
+    wrong = release(work, env, "patch", "-m", "x", check=False)
+    assert wrong.returncode == 2 and "demo-tool/release.conf:1: 'PUBLISH=maybe'" in wrong.stderr
+    assert release(work, env, "--publish=sometimes", check=False).returncode == 2
+
+
+def test_waiting_for_answers_is_not_tool_time(repo: tuple[Path, dict[str, str]], tmp_path: Path) -> None:
+    """A question inside check.sh is listed apart; the end shows tool time and waiting time.
+
+    Args:
+        repo: Prepared clone (fixture).
+        tmp_path: Temporary directory (fixture).
+    """
+    work, env = repo
+    check = tmp_path / "check-asks.sh"
+    check.write_text('#!/bin/sh\nsleep 2\nprintf "2\\ttest workers\\n" >> "$RELEASE_WAIT_FILE"\n',
+                     encoding="utf-8")
+    check.chmod(0o755)
+    commit(work, env, "feature/a", "develop", "a.txt")
+    done = release(work, env | {"CHECK_CMD": str(check)}, "minor", "-m", "New", "--yes")
+    summary = done.stdout.split("Time measurement release.sh ", 1)[1].split("══ Result", 1)[0]
+    lines = [line.split() for line in summary.strip().splitlines()]
+    assert ["Answer", "to:", "test", "workers", "2", "s"] in lines
+    assert ["Gates", "release/1.2.0", "0", "s"] in lines
+    assert ["Waiting", "for", "answers", "2", "s"] in lines
+    tool = [line for line in lines if line[:2] == ["Total", "(tool)"]][0]
+    total = [line for line in lines if line[0] == "Total" and line[1] != "(tool)"][0]
+    assert int(total[1]) - int(tool[2]) == 2

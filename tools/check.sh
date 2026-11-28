@@ -5,15 +5,23 @@
 #
 #   --fast       skip the gate "tests" (quick checks while editing)
 #   --only GATE  run one gate only (CI: one step per gate)
-#   --yes        no question: the tests take the free threads
+#   --yes        no question (TEST_WORKERS=ask becomes free)
 #   -h, --help   this text
 #
-# Parallel tests (pytest-xdist, a dev dependency): in a terminal check.sh
-# asks "N of M threads free (load L) - run the tests on N workers? [Y/n]";
-# free = threads minus the load of the last minute (rounded), at least 1.
-# Without a terminal (pre-push hook) or with --yes it takes the free threads
-# without asking; in CI (CI=true) all threads of the runner. CHECK_WORKERS=N
-# fixes the number, CHECK_WORKERS=0 or 1 runs them one after another.
+# Parallel tests (pytest-xdist, a dev dependency): the gate "tests" runs on
+# TEST_WORKERS workers (bundle v22):
+#   free      threads minus the load of the last minute (rounded), at least
+#             1 - the default: other work on the machine keeps its share
+#   all       every thread, whatever else runs
+#   <number>  that many; 0 or 1 = one test after another
+#   ask       ask in a terminal: "N of M threads free (load L) - run the
+#             tests on N workers? [Y/n]" (no terminal or --yes: free)
+# The value comes from the environment (TEST_WORKERS, older CHECK_WORKERS),
+# else from ~/.config/dev-conventions/release.conf or
+# ~/.config/<tool>/release.conf (tools/answers.sh, if the project has it),
+# else free. CI (CI=true) uses all threads unless the environment sets it.
+# The time a question waits is written to $RELEASE_WAIT_FILE when
+# release.sh runs check.sh, so release.sh lists it apart from the gates.
 # Without pytest-xdist the tests run one after another, with a note.
 #
 # Gates, in this order: privacy, shell, format, lint, types, security, tests.
@@ -32,11 +40,12 @@
 #   security  bandit (config in pyproject.toml)
 #   tests     pytest with branch coverage, threshold in pyproject.toml
 #
-# Each tree is checked in full once: a tree that already passed ALL gates
-# with the same tools runs only privacy and shell again (the privacy scan
-# also reads commit messages and tags, which change without the tree); the
-# other gates are skipped and the script says so. CHECK_FULL=1 forces a
-# full run; CI (CI=true) always runs in full; --only never uses the cache.
+# Every gate once per tree (bundle v23): a gate that passed for exactly this
+# content, Python and installed packages is skipped, so after a stop the next
+# run starts at the first gate that has not passed yet. privacy and shell
+# always run (the privacy scan also reads commit messages and tags, which
+# change without the tree). CHECK_FULL=1 runs every gate; CI (CI=true) and
+# --only never use the cache.
 #
 # Needs tools/output.sh (dev-conventions bundle) next to this script.
 # Runs as a normal user; needs no root privileges.
@@ -48,6 +57,10 @@ if [[ ! -f tools/output.sh ]]; then
 fi
 # shellcheck source=tools/output.sh disable=SC1091  # path chosen at run time
 source tools/output.sh
+if [[ -f tools/answers.sh ]]; then
+    # shellcheck source=tools/answers.sh disable=SC1091  # path chosen at run time
+    source tools/answers.sh
+fi
 export PYTHONPATH="src:tests${PYTHONPATH:+:$PYTHONPATH}"
 
 # Development venv: an active one is used as it is; otherwise .venv of the
@@ -102,14 +115,18 @@ command -v shellcheck >/dev/null || {
     exit 2
 }
 
-# --- check cache (dev-conventions handover, chapter 5; templates/check-cache.sh) ---
+# --- check cache: every gate once per tree (bundle v23) ---------------------------
 # key = tree of the working copy (incl. uncommitted and untracked files, honouring
-# .gitignore) + Python version + installed packages; stored in .git/checked-trees
-CHECKED="$(git rev-parse --git-dir)/checked-trees"
+# .gitignore) + Python version + installed packages; a passed gate is noted in
+# .git/checked-gates (lines "<key> <gate>", the last 500 kept); .git/checked-trees
+# of bundles v7-v22 (whole runs) is still read.
+GITDIR="$(git rev-parse --git-dir)"
+CHECKED_GATES="$GITDIR/checked-gates"
+CHECKED_TREES="$GITDIR/checked-trees"
 check_key() {
     local idx tree
     idx="$(mktemp)"
-    cp "$(git rev-parse --git-dir)/index" "$idx" 2>/dev/null || true
+    cp "$GITDIR/index" "$idx" 2>/dev/null || true
     tree="$(GIT_INDEX_FILE="$idx" git add -A >/dev/null 2>&1 \
             && GIT_INDEX_FILE="$idx" git write-tree)" || tree=""
     rm -f "$idx"
@@ -118,13 +135,21 @@ check_key() {
         "$(python3 -c 'import sys; print("%d.%d.%d" % sys.version_info[:3])')" \
         "$(python3 -m pip list --format=freeze 2>/dev/null | sha256sum | cut -c1-12)"
 }
+# gate_passed GATE - succeeds when GATE passed before for this key
+gate_passed() {
+    [[ -n "$KEY" ]] || return 1
+    if [[ -f "$CHECKED_GATES" ]] && grep -qxF "$KEY $1" "$CHECKED_GATES"; then return 0; fi
+    [[ -f "$CHECKED_TREES" ]] && grep -qxF "$KEY" "$CHECKED_TREES"
+}
+# gate_remember GATE - note that GATE passed for this key
+gate_remember() {
+    [[ -n "$KEY" ]] || return 0
+    { [[ -f "$CHECKED_GATES" ]] && tail -n 499 "$CHECKED_GATES"; echo "$KEY $1"; } >"$CHECKED_GATES.tmp"
+    mv "$CHECKED_GATES.tmp" "$CHECKED_GATES"
+}
 KEY=""
 if [[ -z "$ONLY" && "${CI:-}" != "true" && "${CHECK_FULL:-0}" != "1" ]]; then
     KEY="$(check_key)" || KEY=""
-fi
-KNOWN=false
-if [[ -n "$KEY" && -f "$CHECKED" ]] && grep -qxF "$KEY" "$CHECKED"; then
-    KNOWN=true
 fi
 
 # --- the gates: each prints its own output; its last line is the fact -------------
@@ -137,27 +162,43 @@ shell_scripts() {
 }
 # workers - number of pytest workers (sets WORKERS; 1 = one after another)
 workers() {
-    local threads load free answer=""
+    local threads load free want from answer="" begin
     threads="$(nproc)"
-    if [[ -n "${CHECK_WORKERS:-}" ]]; then
-        [[ "$CHECK_WORKERS" =~ ^[0-9]+$ ]] || { note "CHECK_WORKERS=$CHECK_WORKERS is no number - one worker"; CHECK_WORKERS=1; }
-        WORKERS=$((CHECK_WORKERS > 1 ? CHECK_WORKERS : 1))
-        detail "tests: $WORKERS worker(s), set by CHECK_WORKERS"
+    load="$(cut -d ' ' -f 1 /proc/loadavg)"
+    free="$(awk -v t="$threads" -v l="$load" 'BEGIN { f = t - int(l + 0.5); print (f < 1 ? 1 : f) }')"
+    want=free from=default
+    if [[ -n "${TEST_WORKERS:-}" ]]; then
+        want="$TEST_WORKERS" from="TEST_WORKERS"
+    elif [[ -n "${CHECK_WORKERS:-}" ]]; then
+        want="$CHECK_WORKERS" from="CHECK_WORKERS"
     elif [[ -n "${CI:-}" ]]; then
-        WORKERS=$threads
-        detail "tests: $WORKERS workers (all threads of the CI runner)"
-    else
-        load="$(cut -d ' ' -f 1 /proc/loadavg)"
-        free="$(awk -v t="$threads" -v l="$load" 'BEGIN { f = t - int(l + 0.5); print (f < 1 ? 1 : f) }')"
-        WORKERS=$free
+        want=all from="CI"
+    elif declare -F answers_load >/dev/null; then
+        answers_load || exit 2
+        # shellcheck disable=SC2153  # ANSWER is declared in tools/answers.sh
+        want="${ANSWER[TEST_WORKERS]}" from="${ANSWER_FROM[TEST_WORKERS]}"
+    fi
+    if [[ "$want" == ask ]]; then
         if ! $YES && [[ -t 0 && -t 1 ]] && ((free > 1)); then
+            begin=$SECONDS
             attention "$free of $threads threads free - run the tests on $free workers?"
             read -r -p "  $free of $threads threads free (load $load) - run the tests on $free workers? [Y/n] " answer \
                 || answer=n
-            [[ ! "$answer" =~ ^[nN]$ ]] || WORKERS=1
+            # release.sh lists the waiting apart from the duration of the gates
+            [[ -z "${RELEASE_WAIT_FILE:-}" ]] \
+                || printf '%s\ttest workers\n' "$((SECONDS - begin))" >>"$RELEASE_WAIT_FILE"
+            if [[ "$answer" =~ ^[nN]$ ]]; then want=1; else want=free; fi
+        else
+            want=free
         fi
-        detail "tests: $WORKERS worker(s) - $free of $threads threads free (load $load)"
     fi
+    case "$want" in
+        free) WORKERS=$free ;;
+        all) WORKERS=$threads ;;
+        *) [[ "$want" =~ ^[0-9]+$ ]] || { note "test workers '$want' ($from) is no number - one worker"; want=1; }
+           WORKERS=$((want > 1 ? want : 1)) ;;
+    esac
+    detail "tests: $WORKERS worker(s) - TEST_WORKERS=$want ($from); $free of $threads threads free (load $load)"
     if ((WORKERS > 1)) && ! python3 -c 'import xdist' 2>/dev/null; then
         note "pytest-xdist is not installed - the tests run one after another (.venv/bin/pip install -e '.[dev]')"
         WORKERS=1
@@ -182,18 +223,18 @@ trap 'rm -f "$LOG"' EXIT
 selected=("${GATES[@]}")
 [[ -z "$ONLY" ]] || selected=("$ONLY")
 title "Quality gates"
-n=0 failed="" passed=0 skipped=0
+n=0 failed="" passed=0 skipped=0 reused=0
 for gate in "${selected[@]}"; do
     n=$((n + 1))
     stage "[$n/${#selected[@]}] $gate" "${ABOUT[$gate]}"
-    if $KNOWN && [[ "$gate" != privacy && "$gate" != shell ]]; then
-        skip "$gate" "tree passed before"
-        skipped=$((skipped + 1))
-        continue
-    fi
     if $FAST && [[ "$gate" == tests ]]; then
         skip "tests" "--fast"
         skipped=$((skipped + 1))
+        continue
+    fi
+    if [[ "$gate" != privacy && "$gate" != shell ]] && gate_passed "$gate"; then
+        skip "$gate" "passed before for this tree"
+        skipped=$((skipped + 1)) reused=$((reused + 1))
         continue
     fi
     if [[ "$gate" == tests ]]; then
@@ -212,6 +253,7 @@ for gate in "${selected[@]}"; do
     if ((code == 0)); then
         pass "${fact:-$gate}" "$((SECONDS - begin)) s"
         passed=$((passed + 1))
+        [[ "$gate" == privacy || "$gate" == shell ]] || gate_remember "$gate"
     else
         fail "$gate" "$((SECONDS - begin)) s"
         [[ "$gate" == tests ]] || tail -n 30 "$LOG" | while IFS= read -r line; do detail "$line"; done
@@ -221,17 +263,11 @@ for gate in "${selected[@]}"; do
 done
 
 title "Result"
+((reused == 0)) || note "$reused gate(s) passed before for this tree (${KEY%% *}); CHECK_FULL=1 runs them again"
 if [[ -z "$failed" ]]; then
-    if $KNOWN; then
-        note "this tree passed all gates before (${KEY%% *}); CHECK_FULL=1 forces a full run"
-    elif [[ -n "$KEY" ]] && ! $FAST; then
-        # remember the tree only after a FULL run; keep the last 50 entries
-        { [[ -f "$CHECKED" ]] && tail -n 49 "$CHECKED"; echo "$KEY"; } > "$CHECKED.tmp"
-        mv "$CHECKED.tmp" "$CHECKED"
-    fi
     info "${G}${B}DONE${X}  $passed passed, $skipped skipped  $(ts "$((SECONDS - START)) s")"
     exit 0
 fi
 info "${R}${B}FAILED${X}  gate $failed  $(ts "$((SECONDS - START)) s")"
-note "nothing was changed; fix the finding and run tools/check.sh again"
+note "nothing was changed; fix the finding and run tools/check.sh again - gates that passed for an unchanged tree are skipped"
 exit 1
