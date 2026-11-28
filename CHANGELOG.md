@@ -8,6 +8,8 @@ were delivered as single files and imported into the repository afterwards (see
 
 ## [Unreleased]
 
+## [2.2.3] - 2026-11-28
+
 ### Changed
 
 - Everything is English now: menus, questions, messages, `--help`, the progress overlay, the
