@@ -8,6 +8,18 @@ were delivered as single files and imported into the repository afterwards (see
 
 ## [Unreleased]
 
+## [2.2.4] - 2026-12-12
+
+### Fixed
+
+- `kill`: after a choice in the checklist, the answer "Save a new snapshot first" terminated
+  every open program of the ticked categories, not only the ticked ones (61 processes instead
+  of a few). The checklist choice is now never widened; the question only asks whether to
+  save a new snapshot first. After whole categories ("Terminate all", "Only videos") the
+  answer names how many open programs it terminates. The log records how many were chosen.
+- Privacy gate: the snapshot label that `kill` writes itself ("before terminating") no longer
+  counts as a private term; it is part of the program text and stopped the release of this fix.
+
 ## [2.2.3] - 2026-11-28
 
 ### Changed

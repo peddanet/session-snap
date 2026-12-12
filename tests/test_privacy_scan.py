@@ -112,3 +112,20 @@ def test_identities(tmp_path: Path) -> None:
     named = run_scan(tmp_path / "c", "quokka\n", email="quokka@users.noreply.github.com")
     assert named.returncode == 1
     assert "identity (author of commit" in named.stdout
+
+
+def test_own_labels_of_the_program_are_no_terms(tmp_path: Path) -> None:
+    """A snapshot label the user wrote is a term; one session-snap wrote itself is not.
+
+    Defect of 2.2.3: the label "before terminating" of kill stopped the release, because the
+    same words are in the program.
+
+    Args:
+        tmp_path: Temporary folder of the test.
+    """
+    for case, label, code in (("own", "before terminating", 0), ("user", "wombat trip", 1)):
+        snaps = tmp_path / case / "state" / "session-snap" / "snapshots"
+        snaps.mkdir(parents=True)
+        (snaps / "session-snap_2026-12-12_14-35-19.json").write_text(f'{{"label": "{label}"}}')
+        run = run_scan(tmp_path / case, "quokka\n", content=f"text: {label}\n")
+        assert run.returncode == code, run.stdout
