@@ -53,6 +53,12 @@ MIN_LENGTH = 3
 PUBLIC_EMAILS = ("*@users.noreply.github.com", "noreply@github.com", "noreply@anthropic.com")
 
 
+# labels that session-snap writes itself (kill: "save a new snapshot first"); they are part
+# of the program text, not the user's words. "vor dem Beenden" is the label of releases up
+# to 2.2.2, kept so that snapshots of that time do not count as terms either.
+AUTO_LABELS = frozenset({"before terminating", "vor dem Beenden"})
+
+
 class PrivacyScan:
     """Collects local terms and searches the repository and its history for them.
 
@@ -152,7 +158,7 @@ class PrivacyScan:
                     label = json.loads(path.read_text(encoding="utf-8")).get("label")
                 except (OSError, ValueError, AttributeError):
                     continue
-                if isinstance(label, str) and label.strip():
+                if isinstance(label, str) and label.strip() and label.strip() not in AUTO_LABELS:
                     labels.append(label.strip())
         return labels
 

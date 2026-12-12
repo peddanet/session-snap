@@ -2293,12 +2293,17 @@ class T11_Kill_Live(unittest.TestCase):
         self.assertIn("(+2)", ss.collateral(t2, many)[0])
 
     def test_81_live_choice(self):
-        """the question offers save-then-all, snapshot only and cancel"""
+        """the question offers save-then-all, snapshot only and cancel; after a checklist it
+        names the ticked number and never 'all'"""
         extra = self.imgs[1:]
         for idx, expect in ((0, 0), (1, 1), (2, None), (None, None)):
             with mock.patch.object(ss, "menu", return_value=idx) as m:
-                self.assertEqual(ss._live_choice(extra, {ss.CAT_IMG}), expect)
-            self.assertIn("all open images", m.call_args[0][1][0])
+                self.assertEqual(ss._live_choice(extra, {ss.CAT_IMG}, 3), expect)
+            self.assertIn("terminate all 3 open images", m.call_args[0][1][0])
+        with mock.patch.object(ss, "menu", return_value=0) as m:
+            self.assertEqual(ss._live_choice(extra, {ss.CAT_IMG}, 3, 1), 0)
+        self.assertIn("terminate the 1 chosen", m.call_args[0][1][0])
+        self.assertNotIn(" all ", " ".join(m.call_args[0][1]))
 
     def run_kill(self, current: list, snap: list, menus: list, asks: list,
                  all_: bool = False, close: bool = False) -> tuple[int, str, list | None]:
@@ -2373,6 +2378,33 @@ class T11_Kill_Live(unittest.TestCase):
         self.assertEqual([x["pid"] for x in t], [100])
         rc, out, t = self.run_kill(cur, self.imgs[:1], [3, 2], [])
         self.assertEqual((rc, t), (1, None))
+
+    def test_82b_checklist_choice_is_never_widened(self):
+        """Defect of 2.2.3: after a checklist, 'save a new snapshot first' terminated every open
+        entry of the ticked categories (61 processes instead of a few). Now the ticked entries
+        are terminated with and without saving, the others stay open."""
+        vlc = [_e(ss.CAT_VLC, "vlc", 400 + i, [f"/v/{i}.mkv"]) for i in range(4)]
+        cur = self.imgs + vlc + [_e(ss.CAT_IMG, "nomacs", 300, ["/p/x.png"])]
+        snap = self.imgs[:1] + vlc[:2]
+
+        def tick(_title, targets, _sel, **_k):
+            """Tick one video only.
+
+            Args:
+                targets (list): Offered targets.
+                **_k: Ignored.
+
+            Returns:
+                list: The first video target.
+            """
+            return [t for t in targets if t["category"] == ss.CAT_VLC][:1]
+        for answer in (0, 1):
+            with mock.patch.object(ss, "checklist", tick):
+                rc, out, t = self.run_kill(cur, snap, [1, answer], [True])
+            self.assertEqual(rc, 0, out)
+            self.assertEqual([x["pid"] for x in t], [400], out)
+            labels = [ss.load_snapshot(f).get("label") for f in ss.list_snapshots()]
+            self.assertEqual(labels.count("before terminating"), 1, labels)
 
     def test_83_side_effects_and_browser_need_confirmation(self):
         """side effects are shown and confirmed; a browser outside the chosen categories is

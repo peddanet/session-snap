@@ -4907,23 +4907,38 @@ def browser_targets(targets: list, chosen_cats: set) -> list:
             or browser_family(" ".join([t["program"]] + t["cmd"][:1])) in BROWSER_FAMILIES]
 
 
-def _live_choice(extra: list, cats: set) -> int | None:
+def _live_choice(extra: list, cats: set, n_open: int | None = None,
+                 n_chosen: int | None = None) -> int | None:
     """Ask what to do with open entries the snapshot does not know.
+
+    After whole categories ("Terminate all", "Only videos" ...) the first answer widens the
+    choice to every open entry of those categories. After a checklist (``n_chosen`` given)
+    the choice never widens: the question is only whether to save a new snapshot first.
 
     Args:
         extra: Open entries of the chosen categories that are not in the snapshot.
         cats: The chosen categories.
+        n_open: Number of open entries of the chosen categories (shown in the answer).
+        n_chosen: Number of entries ticked in the checklist; None after whole categories.
 
     Returns:
-        0 = save a new snapshot, then terminate all; 1 = only the snapshot's entries;
-        None = cancel.
+        0 = save a new snapshot, then terminate (all open of the categories, or the ticked
+        ones after a checklist); 1 = without saving: only the snapshot's entries, or the
+        ticked ones; None = cancel.
     """
     what = " and ".join(CAT_SHORT[c] for c in CAT_ORDER if c in cats)
-    idx = menu("Terminate – more open than in the snapshot",
-               [f"Save a new snapshot first, then terminate all open {what}",
-                "Terminate only the entries of the snapshot", "Cancel"],
-               [f"Open, but not in the snapshot: {len(extra)}  [{_counts(extra)}]"])
-    log.info("kill: %d open entries not in the snapshot -> %s", len(extra), idx)
+    info = [f"Open, but not in the snapshot: {len(extra)}  [{_counts(extra)}]"]
+    if n_chosen is None:
+        count = f"all {n_open} " if n_open is not None else "all "
+        opts = [f"Save a new snapshot first, then terminate {count}open {what}",
+                "Terminate only the entries of the snapshot", "Cancel"]
+    else:
+        opts = [f"Save a new snapshot first, then terminate the {n_chosen} chosen",
+                f"Terminate the {n_chosen} chosen without saving", "Cancel"]
+        info.append("Only what was ticked in the checklist is terminated; the others stay open.")
+    idx = menu("Terminate – more open than in the snapshot", opts, info)
+    log.info("kill: %d open entries not in the snapshot -> %s%s", len(extra), idx,
+             "" if n_chosen is None else f" (checklist, {n_chosen} chosen)")
     return None if idx in (None, 2) else idx
 
 
@@ -4984,12 +4999,15 @@ def cmd_kill(cfg: dict, spec: str | None, kill_all: bool, force: bool, timeout: 
         if CAPTURE_WARNING:
             info.append(CAPTURE_WARNING)
         chosen = choose_scope("Terminate", "Terminate", targets, info)
-        if chosen == "checklist":
+        picked = chosen == "checklist"
+        if picked:
             chosen = checklist(f"Terminate – {path.name}", targets, [True] * len(targets),
                                foldable=True)
         if chosen is None:
             print("Cancelled.")
             return 1
+        log.info("kill: %d of %d chosen (%s)", len(chosen), len(targets),
+                 "checklist" if picked else "categories")
         targets = chosen
         cats = {t["category"] for t in targets}
         wanted = {signature(e) for e in snap_entries}
@@ -4997,15 +5015,16 @@ def cmd_kill(cfg: dict, spec: str | None, kill_all: bool, force: bool, timeout: 
         extra = [e for e in current if e["category"] in cats and signature(e) not in wanted
                  and e["pid"] not in prot and not e.get("protect")]
         if extra and targets:
-            choice = _live_choice(extra, cats)
+            in_cats = [e for e in current if e["category"] in cats]
+            choice = _live_choice(extra, cats, len(in_cats), len(targets) if picked else None)
             if choice is None:
                 print("Cancelled.")
                 return 1
             if choice == 0:
                 saved = save_snapshot(current, "before terminating", assign_order(current))
                 print(f"Saved: {saved}  ({len(current)} entries)")
-                targets, _prot = kill_targets(
-                    cfg, [e for e in current if e["category"] in cats], current)
+                if not picked:   # whole categories: everything open of them
+                    targets, _prot = kill_targets(cfg, in_cats, current)
     if not targets:
         print("Nothing to terminate.")
         return 0
