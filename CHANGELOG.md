@@ -8,6 +8,8 @@ were delivered as single files and imported into the repository afterwards (see
 
 ## [Unreleased]
 
+## [2.2.4] - 2026-12-12
+
 ### Fixed
 
 - `kill`: after a choice in the checklist, the answer "Save a new snapshot first" terminated
