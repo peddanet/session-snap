@@ -133,8 +133,11 @@ Environment variable with the directories in which the shell searches for comman
 <a id="gl-pid"></a>**PID**  
 Process identifier; assigned by the kernel and **reused** after the process has ended. → [[procstat]](#ref-procstat)
 
+<a id="gl-mpris"></a>**MPRIS**  
+*Media Player Remote Interfacing Specification*: a standard remote control for media players on the session D-Bus (play, pause, seek, volume, the playing file). VLC offers it under the bus name `org.mpris.MediaPlayer2.vlc` or `org.mpris.MediaPlayer2.vlc.instance<PID>`; session-snap uses it for the [preview frame](user.md#sec-preview). → [[mpris]](#ref-mpris)
+
 <a id="gl-playeroptions"></a>**Player options**  
-Start options that session-snap inserts for videos on restore, per player (`[player-options]` in `config.ini`): mpv `--pause`, VLC `--start-paused --no-one-instance-when-started-from-file`. → [[mpvsrc]](#ref-mpvsrc)
+Start options that session-snap inserts for videos on restore, per player (`[player-options]` in `config.ini`): mpv `--pause --loop-file=inf`, VLC `--start-paused --input-repeat=65535 --no-one-instance-when-started-from-file`. → [[mpvsrc]](#ref-mpvsrc)
 
 <a id="gl-prefsjs"></a>**prefs.js / user.js (Firefox)**  
 `prefs.js` holds the settings of a Firefox profile and is rewritten by Firefox; `user.js` is read at every start and overrides it. session-snap writes one value into `prefs.js` while Firefox is closed. → [[ffstartup]](#ref-ffstartup)
@@ -254,6 +257,8 @@ Checked between 14 October and 1 November 2026; **[V]** content verified, **[I]*
 - <a id="ref-basedir"></a>**[basedir]** freedesktop.org: *XDG Base Directory Specification*. <https://specifications.freedesktop.org/basedir/latest/> — **[V]**
 - <a id="ref-desktopspec"></a>**[desktopspec]** freedesktop.org: *Desktop Entry Specification* (single page) — desktop file ID rule, Exec field codes. <https://specifications.freedesktop.org/desktop-entry/latest-single/> — **[V]**
 - <a id="ref-cosmicnotif"></a>**[cosmicnotif]** System76: *cosmic-notifications* source code — capabilities `body`, `icon-static`, `persistence`, `actions` (`src/subscriptions/notifications.rs`); timeout 0 = no expiry (`src/app.rs`). <https://github.com/pop-os/cosmic-notifications> — **[V]** (repository cloned on 1 Nov 2026)
+- <a id="ref-mpris"></a>**[mpris]** freedesktop.org: *MPRIS D-Bus Interface Specification*, `org.mpris.MediaPlayer2.Player` (`Seek` in microseconds, `Play`, `Pause`, `Volume`). <https://specifications.freedesktop.org/mpris-spec/latest/Player_Interface.html> — **[V]** (12 Dec 2026)
+- <a id="ref-vlcdbus"></a>**[vlcdbus]** VideoLAN: VLC 3.0.20 source, `modules/control/dbus/dbus.c` (bus name per instance, `xesam:url`, `mpris:length`) and `dbus_player.c` (`Seek` clamps at 0). <https://github.com/videolan/vlc/blob/3.0.20/modules/control/dbus/dbus.c> — **[V]** (12 Dec 2026)
 - <a id="ref-vlcinput"></a>**[vlcinput]** VideoLAN: VLC 3.0.20 source, `src/input/input.c` (`MainLoopTryRepeat()`: `input-repeat` seeks to the start of the same input). <https://github.com/videolan/vlc/blob/3.0.20/src/input/input.c> — **[V]** (raw, 1 Nov 2026)
 - <a id="ref-escdelay"></a>**[escdelay]** ncurses: *curs_variables(3x)* (`ESCDELAY`). <https://www.man7.org/linux/man-pages/man3/curs_variables.3x.html> — **[I]**
 - <a id="ref-pysubprocess"></a>**[pysubprocess]** Python documentation: *subprocess*. <https://docs.python.org/3/library/subprocess.html> — **[I]**

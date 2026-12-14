@@ -118,6 +118,8 @@ class Base(unittest.TestCase):
         (cls.store / "config.ini").write_text(
             "[session-snap]\ndelay = 0\nkill_timeout = 3\nvideo_players = fakeplayer\n"
             "image_viewers = fakeviewer\n"
+            # the dummy "vlc" has no D-Bus interface: no preview process (test_preview.py)
+            "preview = 0\n"
             # dummies are Python interpreters: no player options for "vlc"/"eog"; "-B" is a
             # harmless Python flag used to observe the insertion for "fakeplayer"
             "[player-options]\nvlc =\neog =\nfakeplayer = -B\n")
