@@ -8,6 +8,28 @@ were delivered as single files and imported into the repository afterwards (see
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-15
+
+### Added
+
+- Preview frame for restored paused videos: the window and its Alt-Tab preview show a frame
+  from the middle (`preview = 50`, percent; `0` = off); the first play starts at the beginning.
+  mpv: script `preview.lua` inside mpv. VLC: background process `session-snap preview` that
+  plays every restored VLC muted for `preview_play` seconds (default 1.0), `preview_parallel`
+  (default 8) at the same time, through MPRIS on the session D-Bus, and seeks back to the start
+  on the first play. The restore does not wait for it.
+
+### Changed
+
+- mpv loops endlessly like VLC: default player options `--pause --loop-file=inf`.
+
+### Fixed
+
+- The message after Ctrl+C was German ("Abgebrochen."); it is now "Cancelled.".
+- Tests: `test_install.py` no longer depends on the developer's git settings; with
+  `tag.gpgsign = true` in `~/.gitconfig` its lightweight tag needed an editor and the test
+  failed before it started.
+
 ## [2.2.4] - 2026-12-12
 
 ### Fixed

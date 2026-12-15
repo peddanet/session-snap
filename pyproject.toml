@@ -35,7 +35,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 "session_snap.update" = ["*.sh"]
-"session_snap" = ["data/*.svg"]
+"session_snap" = ["data/*.svg", "data/*.lua"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

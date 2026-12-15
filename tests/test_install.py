@@ -36,13 +36,17 @@ VERSION = "1.8.0"  # must equal VERSION of the program it tests (used by --insta
 
 
 def git(*args: str, cwd: Path) -> None:
-    """Run git quietly in `cwd`.
+    """Run git quietly in `cwd`, without the developer's own git settings.
+
+    A global ``tag.gpgsign = true`` turned the lightweight tag of the fixture into a signed
+    tag that needs a message from an editor, and the test failed before it started.
 
     Args:
         *args: Arguments of git.
         cwd: Working directory.
     """
-    subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True)
+    env = dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+    subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, env=env)
 
 
 @pytest.fixture(name="home")

@@ -930,11 +930,25 @@ Table: Default player options and their verification.
 | Player | Options | Purpose | Verified state after restore |
 |--------|---------|---------|------------------------------|
 | mpv 0.37.0 | `--pause` | "Start the player in paused state." (`DOCS/man/options.rst`) [[mpvsrc]](#ref-mpvsrc) | IPC property `pause` = `true` |
+| mpv 0.37.0 | `--loop-file=inf` | play the file again and again (since 2.3.0) | checked by hand on 12 Dec 2026: after the end the video starts again at the beginning |
 | VLC 3.0.20 | `--start-paused` | "Start paused" (`vlc --longhelp --advanced`) | rc interface: `pause state: 4`, playback time stays 0; MPRIS `PlaybackStatus` = `Paused` |
 | VLC 3.0.20 | `--input-repeat=65535` | play the video again and again (since 1.7.1, see below) | measured with VLC 3.0.20 in the previous development session |
 | VLC 3.0.20 | `--no-one-instance-when-started-from-file` | one window per video (since 1.5.0, see below) | three processes, three windows |
 
 **Endless loop (1.7.1).** VLC's playlist options `--loop` and `--repeat` start the item anew on every pass, and `--start-paused` then pauses it again each time. `--input-repeat` instead jumps back to the start *inside* the same input (`MainLoopTryRepeat()` in `src/input/input.c` [[vlcinput]](#ref-vlcinput)), so the video keeps playing after it was started once.
+
+<a id="sec-preview"></a>
+
+**Preview frame (2.3.0).** A paused video shows its first frame, which is often black or a title. Since 2.3.0 a restored paused video shows a frame from the **middle** instead (`preview = 50` in `config.ini`, percent of the length; `0` switches it off). The first press on *play* starts the video at the **beginning**, and the endless loop starts at the beginning, too. Measured on 12 Dec 2026 with mpv 0.37.0 and VLC 3.0.20:
+
+Table: How the preview frame is made.
+
+| Player | How | Why this way |
+|--------|-----|--------------|
+| mpv | session-snap loads its script `preview.lua` into every restored mpv (`--script=`, `--script-opts=session_snap_preview-percent=50`). The script seeks to the middle while the video is paused and back to the start on the first play. | mpv draws the frame of a seek while paused; nothing has to wait. |
+| VLC | After the restore a background process (`session-snap preview`) handles all restored VLCs, `preview_parallel` (default 8) at the same time, through their remote control on the session D-Bus ([MPRIS](glossary.md#gl-mpris)): mute, seek to the middle, play for `preview_play` seconds (default 1.0), pause, restore the volume. Then it waits for the first *play* of each VLC and seeks back to the start. | VLC 3.0.20 draws **no** frame after a seek while paused (the window stayed black); 0.3 s of play were too short with VLC's default file caching of 1000 ms. Seeking back to the start right away does not work either: VLC then redraws the first frame even while paused. |
+
+The restore does not wait for the VLC previews; the windows get their frames about one or two seconds after the restore has finished, without sound. The VLC part needs `gdbus` (package `libglib2.0-bin`, part of every GNOME/COSMIC desktop); without it the videos stay at their first frame and the restore says so. `--play` starts the videos playing and makes no preview.
 
 Other players (Celluloid, Totem, SMPlayer, …) start **playing** unless their pause option is added in the section `[player-options]` of `config.ini` ([configuration](#sec-config)). `--play` starts the videos playing.
 
@@ -1281,12 +1295,15 @@ Table: Keys of the section `[session-snap]` in config.ini.
 | `order` | `saved` | Alt-Tab order after a restore **without questions** (`--all`): `saved` = as recorded, `keep` = unchanged |
 | `overlay` | `fullscreen` | progress display above all windows: `fullscreen`, `corner`, `notify`, `off`; `yes` = `fullscreen`, `no` = `off` ([overlay](#sec-overlay)) |
 | `browser_session` | `yes` | browsers restore their last session ([browser sessions](#sec-browsersession)) |
+| `preview` | 50 | paused videos show a frame from this position (percent of the length), the first play starts at the beginning; `0` = off ([preview frame](#sec-preview)) |
+| `preview_play` | 1.0 | VLC only: seconds VLC plays muted so that it draws the preview frame |
+| `preview_parallel` | 8 | VLC only: number of VLCs handled at the same time |
 
 Table: Section `[player-options]` in config.ini — start options per program binary name, inserted for videos and — while images are in `fullscreen` — for image viewers.
 
 | Key | Default | Meaning |
 |-----|---------|---------|
-| `mpv` | `--pause` | mpv starts paused |
+| `mpv` | `--pause --loop-file=inf` | mpv starts paused and loops endlessly |
 | `vlc` | `--start-paused --input-repeat=65535 --no-one-instance-when-started-from-file` | VLC starts paused, loops endlessly, one window per video |
 | `eog` | `--fullscreen` | GNOME image viewer in its own fullscreen mode |
 | `nomacs` | `--fullscreen` | nomacs in its own fullscreen mode |
@@ -1309,9 +1326,12 @@ maximize_timeout = 20
 order = saved
 overlay = fullscreen
 browser_session = yes
+preview = 50
+preview_play = 1.0
+preview_parallel = 8
 
 [player-options]
-mpv = --pause
+mpv = --pause --loop-file=inf
 vlc = --start-paused --input-repeat=65535 --no-one-instance-when-started-from-file
 eog = --fullscreen
 nomacs = --fullscreen
