@@ -54,6 +54,7 @@ from urllib.parse import unquote, urlparse
 import xml.etree.ElementTree as ET  # nosec B405
 
 from session_snap import __version__
+from session_snap import preview
 from session_snap.selfrestart import SelfRestart
 from session_snap.update import ReleaseUpdater
 
@@ -158,7 +159,8 @@ BROWSER_NAMES = {"firefox", "firefox-esr", "firefox-bin", "chrome", "google-chro
 BROWSER_FLATPAKS = {"org.mozilla.firefox", "com.google.Chrome", "org.chromium.Chromium",
                     "com.brave.Browser"}
 # start options for videos on restore (paused); key = player binary name.
-# mpv 0.37: --pause; VLC 3.0.20: --start-paused. Maximising is done uniformly for all
+# mpv 0.37: --pause; --loop-file=inf plays the file again and again (like VLC's
+# --input-repeat below). VLC 3.0.20: --start-paused. Maximising is done uniformly for all
 # programs through the compositor (see "window control"), not through player options.
 # VLC: --no-one-instance-when-started-from-file, because VLC (default "Use only one instance
 # when started from file manager" = enabled) would otherwise hand every further file to the
@@ -171,7 +173,7 @@ BROWSER_FLATPAKS = {"org.mozilla.firefox", "com.google.Chrome", "org.chromium.Ch
 # background). The flag also reaches an already running eog instance (startup flags are sent
 # as platform data, eog-application.c), so every new window opens fullscreen. Image viewer
 # options are only used while images are in "fullscreen" (config) - see restore.
-DEFAULT_PLAYER_OPTIONS = {"mpv": ["--pause"],
+DEFAULT_PLAYER_OPTIONS = {"mpv": ["--pause", "--loop-file=inf"],
                           "vlc": ["--start-paused", "--input-repeat=65535",
                                   "--no-one-instance-when-started-from-file"],
                           "eog": ["--fullscreen"], "nomacs": ["--fullscreen"]}
@@ -294,7 +296,7 @@ def load_config() -> dict:
         "delay": 0.4, "kill_timeout": 5.0, "maximize_timeout": 20.0, "order": "saved",
         "maximize": parse_maximize(DEFAULT_MAXIMIZE),
         "fullscreen": parse_maximize(DEFAULT_FULLSCREEN), "overlay": "fullscreen",
-        "browser_session": True,
+        "browser_session": True, "preview": 50, "preview_play": 1.0, "preview_parallel": 8,
         "player_options": {k: list(v) for k, v in DEFAULT_PLAYER_OPTIONS.items()}}
     if not CONFIG_FILE.is_file():
         return cfg
@@ -343,9 +345,14 @@ def load_config() -> dict:
             cfg["overlay"] = parse_overlay(s.get("overlay", ""))
         if s.get("order", "").strip() in ("saved", "keep"):
             cfg["order"] = s.get("order", "").strip()
-        for key in ("delay", "kill_timeout", "maximize_timeout"):
+        for key in ("delay", "kill_timeout", "maximize_timeout", "preview_play"):
             try:
                 cfg[key] = float(s.get(key, cfg[key]))
+            except ValueError:
+                pass
+        for key, low, high in (("preview", 0, 99), ("preview_parallel", 1, 64)):
+            try:
+                cfg[key] = min(max(int(s.get(key, cfg[key])), low), high)
             except ValueError:
                 pass
     return cfg
@@ -383,12 +390,20 @@ maximize_timeout = 20
 overlay = fullscreen
 # Browsers: restore the last session (all profiles, windows, tabs): yes / no
 browser_session = yes
+# Videos restored paused show a frame from this position (percent of the length) instead
+# of the first frame; the first play starts at the beginning. 0 = off.
+# mpv: a script inside mpv. VLC: a background process after the restore plays every VLC
+# muted for "preview_play" seconds (VLC draws no frame while paused), "preview_parallel"
+# VLCs at the same time; it needs gdbus (package libglib2.0-bin).
+preview = 50
+preview_play = 1.0
+preview_parallel = 8
 
 # Start options on restore, per program binary name (empty value = none).
 # Videos: started paused. Image viewers: only used while images are in "fullscreen" above
 # (eog --fullscreen = eog's own borderless fullscreen mode).
 [player-options]
-mpv = --pause
+mpv = --pause --loop-file=inf
 vlc = --start-paused --input-repeat=65535 --no-one-instance-when-started-from-file
 eog = --fullscreen
 nomacs = --fullscreen
@@ -4660,6 +4675,8 @@ def cmd_restore(cfg, spec: str | None, start_all: bool, dry_run: bool,
     chosen, warnings = apply_programs(chosen, progs)
     if player_opts:
         chosen = apply_player_options(chosen, cfg["player_options"])
+        if cfg["preview"]:
+            chosen = apply_preview_options(chosen, cfg["preview"])
     if cfg["browser_session"]:
         chosen = prepare_browser_sessions(chosen, dry_run)
     if maximize and CAT_IMG in cfg["fullscreen"]:   # e.g. eog --fullscreen (own mode)
@@ -4681,7 +4698,58 @@ def cmd_restore(cfg, spec: str | None, start_all: bool, dry_run: bool,
             sigs = {signature(c) for c in chosen}
             _apply_order(chosen + [e for e in entries if signature(e) not in sigs],
                          cfg["maximize_timeout"], dry_run)
+    if player_opts and not dry_run:
+        start_preview(cfg, chosen)
     return rc
+
+
+def apply_preview_options(entries: list, percent: int) -> list:
+    """Load the preview script into every restored mpv (frame from the middle while paused).
+
+    Args:
+        entries: Entries to start.
+        percent: Position of the preview frame in percent.
+
+    Returns:
+        The entries, mpv videos with the script options inserted (copies where changed).
+    """
+    out = []
+    for e in entries:
+        player, at = player_of(e["cmd"]) if e["category"] == CAT_VLC else ("", 0)
+        if player != "mpv" or not e["files"] or any(a.startswith("--script=") for a in e["cmd"]):
+            out.append(e)
+            continue
+        opts = preview.mpv_options(percent)
+        out.append(dict(e, cmd=e["cmd"][:at] + opts + e["cmd"][at:]))
+    return out
+
+
+def start_preview(cfg: dict, entries: list) -> None:
+    """Start the background process that gives the restored VLC videos a preview frame.
+
+    Args:
+        cfg: Configuration (preview, preview_play, preview_parallel).
+        entries: The started entries.
+    """
+    files = [e["files"][0] for e in entries
+             if e["category"] == CAT_VLC and e["files"] and player_of(e["cmd"])[0] == "vlc"]
+    if not cfg["preview"] or not files:
+        return
+    if not shutil.which("gdbus"):
+        print("Note: no preview frames for VLC - gdbus is missing (package libglib2.0-bin)")
+        log.info("preview: gdbus missing")
+        return
+    cmd = [sys.executable, "-m", "session_snap", "preview", "--percent", str(cfg["preview"]),
+           "--play", str(cfg["preview_play"]), "--parallel", str(cfg["preview_parallel"]),
+           "--wait", str(cfg["maximize_timeout"]), "--", *files]
+    try:
+        spawn_detached(cmd, str(Path.home()))
+    except OSError as exc:
+        log.info("preview: not started: %s", exc)
+        return
+    print(f"Preview: {len(files)} VLC video(s) get a frame from {cfg['preview']} % "
+          "in the background (muted)")
+    log.info("preview: started for %d VLC video(s)", len(files))
 
 
 def _report_protected(protected: list) -> None:
@@ -5436,6 +5504,14 @@ def build_parser() -> argparse.ArgumentParser:
                         help="create an entry with icon in the application menu (opens the menu "
                              "in a terminal)")
     de.add_argument("--remove", action="store_true", help="remove the entry and the icon")
+    pv = sub.add_parser("preview", help="give restored paused VLC videos a preview frame "
+                                        "(started by restore in the background)")
+    pv.add_argument("--percent", type=int, default=50, help="position of the frame in percent")
+    pv.add_argument("--play", type=float, default=1.0, help="seconds VLC plays muted")
+    pv.add_argument("--parallel", type=int, default=8, help="VLCs handled at the same time")
+    pv.add_argument("--wait", type=float, default=20.0,
+                    help="seconds to wait for the VLCs on the session bus")
+    pv.add_argument("files", nargs="*", help="the restored video files")
     return ap
 
 
@@ -5484,6 +5560,8 @@ def main(argv: list | None = None) -> int:  # pylint: disable=too-many-return-st
         return cmd_reload()
     if a.cmd == "desktop-entry":
         return cmd_desktop_entry(a.remove)
+    if a.cmd == "preview":
+        return preview.run_preview(a.files, a.percent, a.play, a.parallel, a.wait)
     cfg = load_config()
     try:
         if a.cmd == "save":
@@ -5513,7 +5591,7 @@ def main(argv: list | None = None) -> int:  # pylint: disable=too-many-return-st
             return cmd_config()
         return interactive_menu(cfg)
     except KeyboardInterrupt:
-        print("\nAbgebrochen.")
+        print("\nCancelled.")
         return 130
 
 

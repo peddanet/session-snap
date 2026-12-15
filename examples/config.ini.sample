@@ -29,12 +29,20 @@ maximize_timeout = 20
 overlay = fullscreen
 # Browsers: restore the last session (all profiles, windows, tabs): yes / no
 browser_session = yes
+# Videos restored paused show a frame from this position (percent of the length) instead
+# of the first frame; the first play starts at the beginning. 0 = off.
+# mpv: a script inside mpv. VLC: a background process after the restore plays every VLC
+# muted for "preview_play" seconds (VLC draws no frame while paused), "preview_parallel"
+# VLCs at the same time; it needs gdbus (package libglib2.0-bin).
+preview = 50
+preview_play = 1.0
+preview_parallel = 8
 
 # Start options on restore, per program binary name (empty value = none).
 # Videos: started paused. Image viewers: only used while images are in "fullscreen" above
 # (eog --fullscreen = eog's own borderless fullscreen mode).
 [player-options]
-mpv = --pause
+mpv = --pause --loop-file=inf
 vlc = --start-paused --input-repeat=65535 --no-one-instance-when-started-from-file
 eog = --fullscreen
 nomacs = --fullscreen
