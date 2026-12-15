@@ -8,6 +8,8 @@ were delivered as single files and imported into the repository afterwards (see
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-15
+
 ### Added
 
 - Preview frame for restored paused videos: the window and its Alt-Tab preview show a frame
