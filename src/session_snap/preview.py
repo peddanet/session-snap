@@ -9,9 +9,15 @@ while the video waits, and the first play starts at the beginning:
 * VLC 3 has no such script hook for this, and a paused VLC does not draw a frame after a
   seek. After a restore, a background process (``session-snap preview``) controls every
   restored VLC through its MPRIS interface on the session D-Bus: mute, seek to the middle,
-  play briefly, pause, restore the volume. A watcher per VLC then waits for the first
-  "Playing" and seeks back to the start. Seeking back at once does not work: VLC redraws
-  the frame of the new position even while paused (measured with VLC 3.0.20).
+  play until VLC really plays, a little longer, pause, restore the volume. A watcher per VLC
+  then waits for the first "Playing" and seeks back to the start. Seeking back at once does
+  not work: VLC redraws the frame of the new position even while paused (measured with
+  VLC 3.0.20).
+* VLC fills its input cache before it plays (``--file-caching``, default 1000 ms); its
+  ``Position`` stays at the seek target meanwhile and only moves once frames are shown
+  (measured on 24 Dec 2026: one VLC, 1.6 s from ``Play`` to the first move). A fixed play
+  time paused most VLCs of a large restore before they had drawn anything, so the process
+  waits for the position to move, at most ``timeout`` seconds.
 
 MPRIS (https://specifications.freedesktop.org/mpris-spec/latest/Player_Interface.html):
 ``Seek`` takes an offset in microseconds; VLC 3.0.20 clamps a negative result at 0
@@ -46,6 +52,11 @@ LUA_SCRIPT = Path(__file__).resolve().with_name("data") / "preview.lua"
 MPV_PERCENT_OPT = "session_snap_preview-percent"
 # seconds between two checks whether a watched VLC still exists
 CHECK_EVERY = 5.0
+# the position must move this far (microseconds) past the seek target to count as playing;
+# VLC reports a position a few milliseconds before the target right after the seek
+MOVED = 100_000
+# results of show_frame()
+SHOWN, NO_PLAYBACK, FAILED = "shown", "no playback", "failed"
 
 
 def gdbus_call(dest: str, path: str, method: str, *args: str, timeout: float = 5.0) -> str | None:
@@ -165,31 +176,70 @@ def find_players(files: list, wait: float, poll: float = 0.5) -> list:
         time.sleep(poll)
 
 
-def show_frame(name: str, length: int, percent: int, play: float) -> bool:
+def wait_playing(name: str, start: float, timeout: float, poll: float = 0.1) -> float | None:
+    """Wait until a VLC really plays: its position moved past where the seek put it.
+
+    Args:
+        name: Bus name of the VLC.
+        start: Position after the seek in microseconds.
+        timeout: Longest wait in seconds.
+        poll: Seconds between two looks.
+
+    Returns:
+        Seconds until the position moved, or None if it did not move in time.
+    """
+    begin = time.monotonic()
+    while True:
+        pos = parse_float(_get(name, "Position"))
+        waited = time.monotonic() - begin
+        if pos is not None and pos >= start + MOVED:
+            return waited
+        if waited >= timeout:
+            return None
+        time.sleep(poll)
+
+
+def show_frame(name: str, length: int, percent: int, play: float, timeout: float) -> str:
     """Show a frame from `percent` of the video in one paused VLC, without sound.
 
     Args:
         name: Bus name of the VLC.
         length: Length of the video in microseconds (0 = unknown).
         percent: Position of the frame, 1-99.
-        play: Seconds VLC plays muted, so that it draws the frame.
+        play: Seconds VLC keeps playing muted after it has started to play.
+        timeout: Longest wait in seconds for VLC to start playing.
 
     Returns:
-        True if VLC took every step.
+        SHOWN if VLC played and took every step, NO_PLAYBACK if it was sought but did not
+        start to play in time, FAILED if a step was refused or the length is unknown.
     """
     if length <= 0:
         log.info("preview: %s reports no length - no preview", name)
-        return False
+        return FAILED
     volume = parse_float(_get(name, "Volume"))
     steps = [(PROPS + ".Set", PLAYER, "Volume", "<0.0>"),
-             (PLAYER + ".Seek", f"int64 {length * percent // 100}"),
-             (PLAYER + ".Play",)]
+             (PLAYER + ".Seek", f"int64 {length * percent // 100}")]
     ok = all(gdbus_call(name, OBJECT, *s) is not None for s in steps)
-    time.sleep(play)
-    ok = gdbus_call(name, OBJECT, PLAYER + ".Pause") is not None and ok
-    if volume is not None:
-        ok = gdbus_call(name, OBJECT, PROPS + ".Set", PLAYER, "Volume", f"<{volume}>") is not None and ok
-    return ok
+    start = parse_float(_get(name, "Position"))
+    start = length * percent // 100 if start is None else start
+    ok = ok and gdbus_call(name, OBJECT, PLAYER + ".Play") is not None
+    result = FAILED
+    if ok:
+        waited = wait_playing(name, start, timeout)
+        if waited is None:
+            log.info("preview: %s did not start to play within %.0f s - frame may be missing",
+                     name, timeout)
+            result = NO_PLAYBACK
+        else:
+            log.info("preview: %s plays after %.1f s", name, waited)
+            time.sleep(play)
+            result = SHOWN
+    if gdbus_call(name, OBJECT, PLAYER + ".Pause") is None:
+        result = FAILED
+    if volume is not None and gdbus_call(name, OBJECT, PROPS + ".Set", PLAYER, "Volume",
+                                         f"<{volume}>") is None:
+        result = FAILED
+    return result
 
 
 class Watchers:
@@ -269,15 +319,16 @@ class Watchers:
 
 
 def run_preview(files: list, percent: int, play: float, parallel: int, wait: float,
-                check_every: float = CHECK_EVERY) -> int:
+                timeout: float = 10.0, check_every: float = CHECK_EVERY) -> int:
     """Show preview frames in the restored VLCs, then watch them until their first play.
 
     Args:
         files: Paths of the videos restored with VLC.
         percent: Position of the frame in percent (0 = off).
-        play: Seconds each VLC plays muted.
+        play: Seconds each VLC keeps playing muted after it has started to play.
         parallel: Number of VLCs handled at the same time.
         wait: Seconds to wait for the VLCs to appear on the session bus.
+        timeout: Longest wait in seconds for one VLC to start playing.
         check_every: Seconds between two checks whether watched VLCs still exist.
 
     Returns:
@@ -292,18 +343,21 @@ def run_preview(files: list, percent: int, play: float, parallel: int, wait: flo
     players = find_players(files, wait)
     log.info("preview: %d of %d VLC video(s) found", len(players), len(files))
     lock = threading.Lock()
-    done: list = []
+    results: dict = {SHOWN: [], NO_PLAYBACK: [], FAILED: []}
 
     def one(p: tuple) -> None:
-        if show_frame(p[0], p[2], percent, play):
-            with lock:
-                done.append(p)
+        result = show_frame(p[0], p[2], percent, play, timeout)
+        with lock:
+            results[result].append(p)
 
+    began = time.monotonic()
     with ThreadPoolExecutor(max_workers=max(1, parallel)) as pool:
         list(pool.map(one, players))
-    log.info("preview: frame shown in %d VLC(s)", len(done))
+    log.info("preview: frame shown in %d VLC(s), %d did not start to play, %d failed - %.1f s",
+             len(results[SHOWN]), len(results[NO_PLAYBACK]), len(results[FAILED]),
+             time.monotonic() - began)
     watchers = Watchers()
-    for name, _path, length in done:
+    for name, _path, length in results[SHOWN] + results[NO_PLAYBACK]:   # both were sought
         watchers.add(name, length)
     watchers.run(check_every)
     return 0
