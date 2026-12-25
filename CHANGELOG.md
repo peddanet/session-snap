@@ -8,6 +8,14 @@ were delivered as single files and imported into the repository afterwards (see
 
 ## [Unreleased]
 
+### Fixed
+
+- A video or image whose file name contains a separator (` - `, ` – `, ` — `, ` | `) got no
+  Alt-Tab position in the snapshot: the window title was split at every separator and the
+  whole file name was not among the candidates. After a restore such windows were started
+  first, never activated, stayed behind all others, and their VLC kept the cone instead of the
+  preview frame. The title cut before each separator is a candidate now.
+
 ## [2.3.1] - 2026-12-25
 
 ### Fixed
