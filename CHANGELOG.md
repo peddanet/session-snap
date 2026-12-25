@@ -8,6 +8,8 @@ were delivered as single files and imported into the repository afterwards (see
 
 ## [Unreleased]
 
+## [2.3.3] - 2026-12-25
+
 ### Fixed
 
 - VLC preview frames were missing in most windows after a restore: a paused VLC draws the
