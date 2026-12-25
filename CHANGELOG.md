@@ -8,6 +8,8 @@ were delivered as single files and imported into the repository afterwards (see
 
 ## [Unreleased]
 
+## [2.3.2] - 2026-12-25
+
 ### Fixed
 
 - A video or image whose file name contains a separator (` - `, ` – `, ` — `, ` | `) got no
