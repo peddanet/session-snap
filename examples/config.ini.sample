@@ -27,8 +27,14 @@ maximize_timeout = 20
 # Esc / Ctrl+C): fullscreen = dim layer, blocks keyboard and mouse; corner = box in the upper
 # right corner, blocks the keyboard; notify = desktop notification; off = none (yes = fullscreen)
 overlay = fullscreen
-# Browsers: restore the last session (all profiles, windows, tabs): yes / no
+# Browsers: restore the windows and tabs of all profiles: yes / no. Chrome-based browsers:
+# session-snap records every open window (browser windows with their tabs, web-app windows
+# such as Claude with their address) in the snapshot and opens them again one by one.
 browser_session = yes
+# After terminating a browser, start its web-app windows (e.g. Claude) again at once: yes / no.
+# A window started again shows whatever the app opens first, not the recorded page; with
+# "no" the browser stays closed until the restore opens the recorded windows.
+relaunch = yes
 # Videos restored paused show a frame from this position (percent of the length) instead
 # of the first frame; the first play starts at the beginning. 0 = off.
 # mpv: a script inside mpv. VLC: a background process after the restore plays every VLC
