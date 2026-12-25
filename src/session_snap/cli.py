@@ -297,6 +297,7 @@ def load_config() -> dict:
         "maximize": parse_maximize(DEFAULT_MAXIMIZE),
         "fullscreen": parse_maximize(DEFAULT_FULLSCREEN), "overlay": "fullscreen",
         "browser_session": True, "preview": 50, "preview_play": 1.0, "preview_parallel": 8,
+        "preview_timeout": 10.0,
         "player_options": {k: list(v) for k, v in DEFAULT_PLAYER_OPTIONS.items()}}
     if not CONFIG_FILE.is_file():
         return cfg
@@ -345,7 +346,7 @@ def load_config() -> dict:
             cfg["overlay"] = parse_overlay(s.get("overlay", ""))
         if s.get("order", "").strip() in ("saved", "keep"):
             cfg["order"] = s.get("order", "").strip()
-        for key in ("delay", "kill_timeout", "maximize_timeout", "preview_play"):
+        for key in ("delay", "kill_timeout", "maximize_timeout", "preview_play", "preview_timeout"):
             try:
                 cfg[key] = float(s.get(key, cfg[key]))
             except ValueError:
@@ -393,11 +394,13 @@ browser_session = yes
 # Videos restored paused show a frame from this position (percent of the length) instead
 # of the first frame; the first play starts at the beginning. 0 = off.
 # mpv: a script inside mpv. VLC: a background process after the restore plays every VLC
-# muted for "preview_play" seconds (VLC draws no frame while paused), "preview_parallel"
-# VLCs at the same time; it needs gdbus (package libglib2.0-bin).
+# muted (VLC draws no frame while paused) until it really plays - at most "preview_timeout"
+# seconds - then "preview_play" seconds more, "preview_parallel" VLCs at the same time;
+# it needs gdbus (package libglib2.0-bin).
 preview = 50
 preview_play = 1.0
 preview_parallel = 8
+preview_timeout = 10
 
 # Start options on restore, per program binary name (empty value = none).
 # Videos: started paused. Image viewers: only used while images are in "fullscreen" above
@@ -4728,7 +4731,7 @@ def start_preview(cfg: dict, entries: list) -> None:
     """Start the background process that gives the restored VLC videos a preview frame.
 
     Args:
-        cfg: Configuration (preview, preview_play, preview_parallel).
+        cfg: Configuration (preview, preview_play, preview_parallel, preview_timeout).
         entries: The started entries.
     """
     files = [e["files"][0] for e in entries
@@ -4741,7 +4744,8 @@ def start_preview(cfg: dict, entries: list) -> None:
         return
     cmd = [sys.executable, "-m", "session_snap", "preview", "--percent", str(cfg["preview"]),
            "--play", str(cfg["preview_play"]), "--parallel", str(cfg["preview_parallel"]),
-           "--wait", str(cfg["maximize_timeout"]), "--", *files]
+           "--timeout", str(cfg["preview_timeout"]), "--wait", str(cfg["maximize_timeout"]),
+           "--", *files]
     try:
         spawn_detached(cmd, str(Path.home()))
     except OSError as exc:
@@ -5507,7 +5511,10 @@ def build_parser() -> argparse.ArgumentParser:
     pv = sub.add_parser("preview", help="give restored paused VLC videos a preview frame "
                                         "(started by restore in the background)")
     pv.add_argument("--percent", type=int, default=50, help="position of the frame in percent")
-    pv.add_argument("--play", type=float, default=1.0, help="seconds VLC plays muted")
+    pv.add_argument("--play", type=float, default=1.0,
+                    help="seconds VLC keeps playing muted after it has started to play")
+    pv.add_argument("--timeout", type=float, default=10.0,
+                    help="longest wait in seconds for one VLC to start playing")
     pv.add_argument("--parallel", type=int, default=8, help="VLCs handled at the same time")
     pv.add_argument("--wait", type=float, default=20.0,
                     help="seconds to wait for the VLCs on the session bus")
@@ -5561,7 +5568,8 @@ def main(argv: list | None = None) -> int:  # pylint: disable=too-many-return-st
     if a.cmd == "desktop-entry":
         return cmd_desktop_entry(a.remove)
     if a.cmd == "preview":
-        return preview.run_preview(a.files, a.percent, a.play, a.parallel, a.wait)
+        return preview.run_preview(a.files, a.percent, a.play, a.parallel, a.wait,
+                                   a.timeout)
     cfg = load_config()
     try:
         if a.cmd == "save":

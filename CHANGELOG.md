@@ -8,6 +8,14 @@ were delivered as single files and imported into the repository afterwards (see
 
 ## [Unreleased]
 
+### Fixed
+
+- VLC preview frames stayed black in most windows of a large restore: VLC fills its file cache
+  before it plays (measured 1.6 s for one VLC, more under load), and the fixed 1.0 s of play
+  paused it before it had drawn anything. The preview process now waits until VLC really plays
+  (its position moves past the seek target), at most `preview_timeout` seconds (new, default
+  10), and plays `preview_play` seconds more after that. The log names the time per VLC.
+
 ## [2.3.0] - 2026-12-15
 
 ### Added

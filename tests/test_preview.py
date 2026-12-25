@@ -65,6 +65,14 @@ if method == "org.freedesktop.DBus.ListNames":
     names = ["org.freedesktop.DBus"] + sorted(p.stem for p in players.glob("*.json"))
     print("([" + ", ".join(repr(n) for n in names) + "],)")
     sys.exit(0)
+def position(st):
+    # like VLC: the position stays while the cache fills ("start_delay"), then it moves
+    if st["status"] != "Playing":
+        return st["position"]
+    ran = time.time() - st["play_at"] - st.get("start_delay", 0.0)
+    return st["position"] + 250_000 + int(ran * 1e6) if ran >= 0 else st["position"]
+
+
 st = load(dest)
 if st is None:
     sys.exit(f"Error: The name {dest} was not provided by any .service files")
@@ -78,7 +86,7 @@ if method == "org.freedesktop.DBus.Properties.Get":
     elif prop == "PlaybackStatus":
         print(f"(<'{st['status']}'>,)")
     elif prop == "Position":
-        print(f"(<int64 {st['position']}>,)")
+        print(f"(<int64 {position(st)}>,)")
     elif prop == "Volume":
         print(f"(<{st['volume']}>,)")
 elif method == "org.freedesktop.DBus.Properties.Set":
@@ -88,8 +96,10 @@ elif method.endswith(".Seek"):
     st["position"] = max(0, st["position"] + int(args[0].split()[1]))
 elif method.endswith(".Play"):
     st["status"] = "Playing"
+    st["play_at"] = time.time()
     st["muted_play"] = st["volume"] == 0.0
 elif method.endswith(".Pause"):
+    st["position"] = position(st)
     st["status"] = "Paused"
 save(dest, st)
 print("()")
@@ -181,13 +191,14 @@ def test_frame_then_start_on_first_play(bus: Path, tmp_path: Path) -> None:
     add_player(bus, f"{vlc}.instance7", tmp_path / "other.mp4")
     add_player(bus, f"{vlc}.instance8", b, status="Playing", position=5_000_000)
     run = threading.Thread(target=preview.run_preview,
-                           args=([str(a), str(b)], 50, 0.01, 4, 5.0, 0.2))
+                           args=([str(a), str(b)], 50, 0.01, 4, 5.0, 5.0, 0.2))
     run.start()
     assert wait_for(lambda: player_state(bus, f"{vlc}.instance42")["volumes"] == [0.0, 0.8])
     assert wait_for(lambda: player_state(bus, vlc)["volumes"] == [0.0, 0.8])
     for name in (vlc, f"{vlc}.instance42"):
         st = player_state(bus, name)
-        assert st["position"] == 10_000_000 and st["status"] == "Paused" and st["muted_play"]
+        assert 10_000_000 + preview.MOVED <= st["position"] < 11_000_000
+        assert st["status"] == "Paused" and st["muted_play"]
     assert player_state(bus, f"{vlc}.instance7")["volumes"] == []
     assert player_state(bus, f"{vlc}.instance8")["position"] == 5_000_000
     (bus / "players" / f"{vlc}.play").touch()
@@ -226,13 +237,84 @@ def test_failed_steps_and_unknown_length(bus: Path, tmp_path: Path,
     """
     a = tmp_path / "a.mp4"
     add_player(bus, preview.VLC_PREFIX, a, length=0)
-    assert preview.show_frame(preview.VLC_PREFIX, 0, 50, 0.01) is False
+    assert preview.show_frame(preview.VLC_PREFIX, 0, 50, 0.01, 1.0) == preview.FAILED
     add_player(bus, preview.VLC_PREFIX, a)
     monkeypatch.setenv("FAKE_FAIL", ".Play")
-    assert preview.show_frame(preview.VLC_PREFIX, 20_000_000, 50, 0.01) is False
+    assert preview.show_frame(preview.VLC_PREFIX, 20_000_000, 50, 0.01, 1.0) == preview.FAILED
+    monkeypatch.setenv("FAKE_FAIL", ".Pause")
+    assert preview.show_frame(preview.VLC_PREFIX, 20_000_000, 50, 0.01, 1.0) == preview.FAILED
     monkeypatch.delenv("FAKE_FAIL")
     monkeypatch.setenv("FAKE_MONITOR_EXIT", "1")
-    assert preview.run_preview([str(a)], 50, 0.01, 1, 2.0, 0.2) == 0
+    add_player(bus, preview.VLC_PREFIX, a)
+    assert preview.run_preview([str(a)], 50, 0.01, 1, 2.0, 1.0, 0.2) == 0
+
+
+def test_pause_only_after_vlc_plays(bus: Path, tmp_path: Path,
+                                    caplog: pytest.LogCaptureFixture) -> None:
+    """VLC fills its cache before it plays: the pause comes only after the position moved,
+    and the time until then is logged.
+
+    Args:
+        bus: Folder of the fake bus.
+        tmp_path: Temporary folder of the test.
+        caplog: pytest fixture that captures the log.
+    """
+    caplog.set_level("INFO", logger="session-snap")
+    add_player(bus, preview.VLC_PREFIX, tmp_path / "a.mp4", start_delay=0.4)
+    began = time.monotonic()
+    assert preview.show_frame(preview.VLC_PREFIX, 20_000_000, 50, 0.01, 5.0) == preview.SHOWN
+    assert time.monotonic() - began >= 0.4
+    st = player_state(bus, preview.VLC_PREFIX)
+    assert st["status"] == "Paused" and st["position"] >= 10_000_000 + preview.MOVED
+    assert st["volumes"] == [0.0, 0.8]
+    assert "plays after" in caplog.text
+
+
+def test_vlc_that_does_not_play_in_time(bus: Path, tmp_path: Path,
+                                        caplog: pytest.LogCaptureFixture) -> None:
+    """A VLC that does not start to play within the timeout is paused, gets its volume back,
+    is logged, and is still watched: its first play starts at the beginning.
+
+    Args:
+        bus: Folder of the fake bus.
+        tmp_path: Temporary folder of the test.
+        caplog: pytest fixture that captures the log.
+    """
+    caplog.set_level("INFO", logger="session-snap")
+    a = tmp_path / "a.mp4"
+    vlc = preview.VLC_PREFIX
+    add_player(bus, vlc, a, start_delay=99.0)
+    assert preview.show_frame(vlc, 20_000_000, 50, 0.01, 0.3) == preview.NO_PLAYBACK
+    st = player_state(bus, vlc)
+    assert st["status"] == "Paused" and st["position"] == 10_000_000
+    assert st["volumes"] == [0.0, 0.8]
+    assert "did not start to play within" in caplog.text
+    add_player(bus, vlc, a, start_delay=99.0)
+    run = threading.Thread(target=preview.run_preview, args=([str(a)], 50, 0.01, 1, 5.0, 0.3, 0.2))
+    run.start()
+    assert wait_for(lambda: player_state(bus, vlc)["volumes"] == [0.0, 0.8])
+    assert wait_for(lambda: "1 did not start to play" in caplog.text)
+    (bus / "players" / f"{vlc}.play").touch()
+    assert wait_for(lambda: player_state(bus, vlc)["position"] == 0)
+    (bus / "players" / f"{vlc}.json").unlink()
+    run.join(timeout=15)
+    assert not run.is_alive()
+
+
+def test_no_position_and_no_volume(bus: Path, tmp_path: Path,
+                                   monkeypatch: pytest.MonkeyPatch) -> None:
+    """A VLC that answers no property is sought from the start, never seen playing, and
+    counts as not started.
+
+    Args:
+        bus: Folder of the fake bus.
+        tmp_path: Temporary folder of the test.
+        monkeypatch: pytest fixture to change the environment.
+    """
+    add_player(bus, preview.VLC_PREFIX, tmp_path / "a.mp4")
+    monkeypatch.setenv("FAKE_FAIL", "Properties.Get")
+    assert preview.show_frame(preview.VLC_PREFIX, 20_000_000, 50, 0.01, 0.3) == \
+        preview.NO_PLAYBACK
 
 
 def test_parsers() -> None:
@@ -302,11 +384,12 @@ def test_restore_starts_the_background_process(bus: Path, monkeypatch: pytest.Mo
     cli = _cli()
     started: list = []
     monkeypatch.setattr(cli, "spawn_detached", lambda cmd, cwd, env=None: started.append(cmd))
-    cfg = {"preview": 50, "preview_play": 0.5, "preview_parallel": 4, "maximize_timeout": 20.0}
+    cfg = {"preview": 50, "preview_play": 0.5, "preview_parallel": 4, "preview_timeout": 7.0,
+           "maximize_timeout": 20.0}
     vlc = {"category": cli.CAT_VLC, "cmd": ["vlc", "/v/a.mp4"], "files": ["/v/a.mp4"]}
     mpv = dict(vlc, cmd=["mpv", "/v/b.mp4"], files=["/v/b.mp4"])
     cli.start_preview(cfg, [vlc, mpv])
-    assert started[0][-3:] == ["20.0", "--", "/v/a.mp4"]
+    assert started[0][-3:] == ["20.0", "--", "/v/a.mp4"] and "7.0" in started[0]
     assert "/v/b.mp4" not in started[0] and "preview" in started[0]
     assert "1 VLC video(s)" in capsys.readouterr().out
     cli.start_preview(cfg, [mpv])
@@ -323,7 +406,7 @@ def test_restore_starts_the_background_process(bus: Path, monkeypatch: pytest.Mo
 
 
 def test_config_preview_values(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """preview, preview_play and preview_parallel are read, limited and checked.
+    """preview, preview_play, preview_parallel and preview_timeout are read, limited, checked.
 
     Args:
         tmp_path: Temporary folder of the test.
@@ -332,9 +415,11 @@ def test_config_preview_values(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     cli = _cli()
     cfgf = tmp_path / "config.ini"
     monkeypatch.setattr(cli, "CONFIG_FILE", cfgf)
-    cfgf.write_text("[session-snap]\npreview = 150\npreview_play = 0.5\npreview_parallel = 0\n")
+    cfgf.write_text("[session-snap]\npreview = 150\npreview_play = 0.5\npreview_parallel = 0\n"
+                    "preview_timeout = 4\n")
     c = cli.load_config()
     assert (c["preview"], c["preview_play"], c["preview_parallel"]) == (99, 0.5, 1)
+    assert c["preview_timeout"] == 4.0
     cfgf.write_text("[session-snap]\npreview = half\n")
     assert cli.load_config()["preview"] == 50
     assert cli.DEFAULT_PLAYER_OPTIONS["mpv"] == ["--pause", "--loop-file=inf"]
@@ -353,5 +438,5 @@ def test_main_runs_the_preview(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SESSION_SNAP_DIR", "/nonexistent")
     monkeypatch.setattr(cli.preview, "run_preview", lambda *a: seen.append(a) or 0)
     assert cli.main(["preview", "--percent", "30", "--play", "0.5", "--parallel", "2",
-                     "--wait", "3", "--", "/v/a.mp4"]) == 0
-    assert seen == [(["/v/a.mp4"], 30, 0.5, 2, 3.0)]
+                     "--timeout", "6", "--wait", "3", "--", "/v/a.mp4"]) == 0
+    assert seen == [(["/v/a.mp4"], 30, 0.5, 2, 3.0, 6.0)]
