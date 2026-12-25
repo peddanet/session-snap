@@ -32,11 +32,13 @@ browser_session = yes
 # Videos restored paused show a frame from this position (percent of the length) instead
 # of the first frame; the first play starts at the beginning. 0 = off.
 # mpv: a script inside mpv. VLC: a background process after the restore plays every VLC
-# muted for "preview_play" seconds (VLC draws no frame while paused), "preview_parallel"
-# VLCs at the same time; it needs gdbus (package libglib2.0-bin).
+# muted (VLC draws no frame while paused) until it really plays - at most "preview_timeout"
+# seconds - then "preview_play" seconds more, "preview_parallel" VLCs at the same time;
+# it needs gdbus (package libglib2.0-bin).
 preview = 50
 preview_play = 1.0
 preview_parallel = 8
+preview_timeout = 10
 
 # Start options on restore, per program binary name (empty value = none).
 # Videos: started paused. Image viewers: only used while images are in "fullscreen" above
