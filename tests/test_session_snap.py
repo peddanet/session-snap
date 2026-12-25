@@ -1830,6 +1830,25 @@ class T9_Single_Instance(Base):
         self.assertIn("Image Viewer", c)
         self.assertEqual(ss.title_candidates("Image [3/12] — Loupe")[1], "Image")
 
+    def test_123_title_with_separator_in_the_file_name(self):
+        """a file name that contains ' - ' itself is among the candidates, so its window is
+        matched and the entry gets its Alt-Tab position (2.3.1: no position, the window was
+        never activated after a restore and its VLC kept the cone)"""
+        name = "2026-01-31 - Lorem ipsum.mp4"
+        c = ss.title_candidates(name + " - VLC media player")
+        self.assertIn(name, c)
+        self.assertEqual(c[:3], [name + " - VLC media player", "2026-01-31", "Lorem ipsum.mp4"])
+        self.assertIn("a - b.png", ss.title_candidates("a - b.png (2/5) - nomacs - Image Lounge"))
+        self.assertIn("a – b | c.gif", ss.title_candidates("a – b | c.gif — Loupe"))
+        self.assertEqual(ss.title_candidates("Photo 2.png - Image Viewer"),
+                         ["Photo 2.png - Image Viewer", "Photo 2.png", "Image Viewer"])
+        es = [{"category": "vlc", "program": "vlc", "files": ["/home/USER/Demo/" + name],
+               "cmd": ["/usr/bin/vlc", "/home/USER/Demo/" + name]},
+              {"category": "vlc", "program": "vlc", "files": ["/home/USER/Demo/Dolor.mp4"],
+               "cmd": ["/usr/bin/vlc", "/home/USER/Demo/Dolor.mp4"]}]
+        wins = [("vlc", "Dolor.mp4 - VLC media player"), ("vlc", name + " - VLC media player")]
+        self.assertEqual(ss._match_windows(es, wins), {0: 1, 1: 0})
+
     def test_43_merge_window_files(self):
         """add_window_files: one entry per window; closed window drops its file; two
         processes of a multi-process viewer are not mixed; no windows -> unchanged"""
