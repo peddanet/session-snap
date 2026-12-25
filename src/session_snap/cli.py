@@ -54,6 +54,7 @@ from urllib.parse import unquote, urlparse
 import xml.etree.ElementTree as ET  # nosec B405
 
 from session_snap import __version__
+from session_snap import browser_state
 from session_snap import preview
 from session_snap.selfrestart import SelfRestart
 from session_snap.update import ReleaseUpdater
@@ -296,7 +297,8 @@ def load_config() -> dict:
         "delay": 0.4, "kill_timeout": 5.0, "maximize_timeout": 20.0, "order": "saved",
         "maximize": parse_maximize(DEFAULT_MAXIMIZE),
         "fullscreen": parse_maximize(DEFAULT_FULLSCREEN), "overlay": "fullscreen",
-        "browser_session": True, "preview": 50, "preview_play": 1.0, "preview_parallel": 8,
+        "browser_session": True, "relaunch": True,
+        "preview": 50, "preview_play": 1.0, "preview_parallel": 8,
         "preview_timeout": 10.0,
         "player_options": {k: list(v) for k, v in DEFAULT_PLAYER_OPTIONS.items()}}
     if not CONFIG_FILE.is_file():
@@ -342,6 +344,9 @@ def load_config() -> dict:
             # "nein": config files written for releases before 2.2.3 keep their meaning
             cfg["browser_session"] = s.get("browser_session", "").strip().lower() not in (
                 "no", "0", "false", "off", "nein")
+        if "relaunch" in s:
+            cfg["relaunch"] = s.get("relaunch", "").strip().lower() not in (
+                "no", "0", "false", "off")
         if "overlay" in s:
             cfg["overlay"] = parse_overlay(s.get("overlay", ""))
         if s.get("order", "").strip() in ("saved", "keep"):
@@ -389,8 +394,14 @@ maximize_timeout = 20
 # Esc / Ctrl+C): fullscreen = dim layer, blocks keyboard and mouse; corner = box in the upper
 # right corner, blocks the keyboard; notify = desktop notification; off = none (yes = fullscreen)
 overlay = fullscreen
-# Browsers: restore the last session (all profiles, windows, tabs): yes / no
+# Browsers: restore the windows and tabs of all profiles: yes / no. Chrome-based browsers:
+# session-snap records every open window (browser windows with their tabs, web-app windows
+# such as Claude with their address) in the snapshot and opens them again one by one.
 browser_session = yes
+# After terminating a browser, start its web-app windows (e.g. Claude) again at once: yes / no.
+# A window started again shows whatever the app opens first, not the recorded page; with
+# "no" the browser stays closed until the restore opens the recorded windows.
+relaunch = yes
 # Videos restored paused show a frame from this position (percent of the length) instead
 # of the first frame; the first play starts at the beginning. 0 = off.
 # mpv: a script inside mpv. VLC: a background process after the restore plays every VLC
@@ -1393,6 +1404,80 @@ def annotate_browser_sessions(entries: list) -> None:
             profs = chrome_profiles(chrome_data_dir(e))
             if profs:
                 e["browser_profiles"] = [{"dir": d, "name": n} for d, n in profs]
+            wins = recorded_browser_windows(e)
+            if wins:
+                e["browser_windows"] = wins
+                apps = sum(1 for w in wins if w["kind"] == "app")
+                print(f"{e['program']}: {len(wins) - apps} browser window(s) and {apps} app "
+                      f"window(s) of {len({w['profile'] for w in wins})} profile(s) recorded")
+                log.info("browser windows recorded: %d browser, %d app, %d profile(s)",
+                         len(wins) - apps, apps, len({w["profile"] for w in wins}))
+
+
+def process_epoch(start: int) -> float | None:
+    """Unix time at which a process started.
+
+    Args:
+        start: Start time of the process in clock ticks since boot (/proc/<pid>/stat).
+
+    Returns:
+        The time, or None if the boot time cannot be read.
+    """
+    try:
+        with open("/proc/stat", encoding="ascii") as fh:
+            boot = next(int(ln.split()[1]) for ln in fh if ln.startswith("btime "))
+    except (OSError, StopIteration, ValueError, IndexError):
+        return None
+    return boot + start / os.sysconf("SC_CLK_TCK")
+
+
+def recorded_browser_windows(e: dict) -> list:
+    """The open windows of a running Chrome-based browser, read from its session files.
+
+    Args:
+        e: Browser entry of the running process (pid, start).
+
+    Returns:
+        Window records of browser_state.chrome_windows(); empty if nothing can be read.
+    """
+    data_dir = chrome_data_dir(e)
+    since = process_epoch(e.get("start", 0)) if e.get("start") else None
+    if data_dir is None or since is None:
+        return []
+    try:        # Chrome's lock "<host>-<pid>": the directory is in use by exactly this process
+        owner = os.readlink(data_dir / "SingletonLock")
+    except OSError:
+        return []
+    if not owner.endswith(f"-{e.get('pid')}"):
+        return []
+    # the files of a profile are written a few seconds after the process started
+    return browser_state.chrome_windows(data_dir, since - 5.0)
+
+
+def browser_window_entries(e: dict) -> list:
+    """One entry to start per recorded window of a Chrome-based browser entry.
+
+    Args:
+        e: Browser entry with "browser_windows".
+
+    Returns:
+        Entries that open the windows: a browser window with its profile and tabs, a
+        web-app window with its app id and the recorded address.
+    """
+    out = []
+    exe = e["cmd"][0]
+    base = {k: v for k, v in e.items() if k != "browser_windows"}
+    for w in e["browser_windows"]:
+        prof = f"--profile-directory={w['profile']}"
+        if w["kind"] == "app":
+            cmd = [exe, prof, f"--app-id={w['app_id']}",
+                   f"--app-launch-url-for-shortcuts-menu-item={w['urls'][0]}"]
+            out.append(dict(base, cmd=cmd, app=True, recorded_window=True,
+                            program=f"{e['program']} app window"))
+        else:
+            out.append(dict(base, cmd=[exe, prof, "--new-window", *w["urls"]],
+                            recorded_window=True))
+    return out
 
 
 def firefox_set_resume(profile_dir: str) -> str:
@@ -1472,9 +1557,17 @@ def prepare_browser_sessions(entries: list, dry_run: bool = False) -> list:
         The entries with adapted browser commands.
     """
     out = []
+    opened: set = set()     # app ids whose windows are opened from the recorded windows
     for e in entries:
         if e["category"] != CAT_BROWSER or e.get("app") or not e["cmd"]:
             out.append(e)
+            continue
+        if e.get("browser_windows"):
+            wins = browser_window_entries(e)
+            opened |= {w["app_id"] for w in e["browser_windows"] if w["kind"] == "app"}
+            print(f"Chrome session: {len(wins)} recorded window(s) of "
+                  f"{len({w['profile'] for w in e['browser_windows']})} profile(s) are opened")
+            out += wins
             continue
         if is_firefox(e):
             for prof in e.get("browser_profiles", []):
@@ -1493,7 +1586,10 @@ def prepare_browser_sessions(entries: list, dry_run: bool = False) -> list:
                 end_background_browser(e)
             e = dict(e, cmd=cmd)
         out.append(e)
-    return out
+    # a web-app entry of the snapshot would open one more window of an app whose recorded
+    # windows are opened above
+    return [e for e in out if not (e.get("app") and not e.get("recorded_window")
+                                   and _opt_value(e["cmd"], "--app-id") in opened)]
 
 
 def _flatpak_entries(procs: dict, cfg: dict) -> list:
@@ -4481,6 +4577,7 @@ def cmd_save(cfg, label: str | None, interactive: bool, kill_after: bool = False
     Returns:
         Exit code.
     """
+    relaunch = relaunch and cfg.get("relaunch", True)
     entries = build_entries(cfg)
     print(f"Recorded: {len(entries)} entries  [{_counts(entries)}]")
     if not entries:
@@ -5100,6 +5197,7 @@ def cmd_kill(cfg: dict, spec: str | None, kill_all: bool, force: bool, timeout: 
     Returns:
         Exit code.
     """
+    relaunch = relaunch and cfg.get("relaunch", True)
     path = pick_snapshot(spec)
     data = _load_or_report(path) if path else None
     if path is None or data is None:

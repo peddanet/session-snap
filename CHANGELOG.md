@@ -8,6 +8,20 @@ were delivered as single files and imported into the repository afterwards (see
 
 ## [Unreleased]
 
+### Added
+
+- Chrome-based browsers: `save` records every open window in the snapshot - browser windows
+  with their profile and the addresses of their tabs, windows of installed web apps (e.g.
+  Claude) with their app id and address. `restore` opens them one by one instead of asking
+  the browser for its last session, which only works while the browser starts and brought
+  back one app window at most. The windows are read from the browser's session files
+  (new module `browser_state`, read-only; a profile the running browser has not opened is
+  left out, and a data directory is only read while its lock names the recorded process).
+  Snapshots without recorded windows are restored as before.
+- Setting `relaunch = yes|no` (default yes): with `no`, terminating a browser does not start
+  its web-app windows again; the browser stays closed until the restore opens the recorded
+  windows.
+
 ## [2.3.3] - 2026-12-25
 
 ### Fixed
