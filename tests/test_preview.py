@@ -440,3 +440,119 @@ def test_main_runs_the_preview(monkeypatch: pytest.MonkeyPatch) -> None:
     assert cli.main(["preview", "--percent", "30", "--play", "0.5", "--parallel", "2",
                      "--timeout", "6", "--wait", "3", "--", "/v/a.mp4"]) == 0
     assert seen == [(["/v/a.mp4"], 30, 0.5, 2, 3.0, 6.0)]
+
+
+def test_windows_are_arranged_after_the_frames(bus: Path, tmp_path: Path) -> None:
+    """The step after the frames runs when every VLC has played its frame and is paused
+    again, and before the VLCs are watched; without anything to show it runs as well, and
+    its failure does not end the process.
+
+    Args:
+        bus: Folder of the fake bus.
+        tmp_path: Temporary folder of the test.
+    """
+    a = tmp_path / "a.mp4"
+    vlc = preview.VLC_PREFIX
+    add_player(bus, vlc, a)
+    seen: list = []
+
+    def after() -> None:
+        seen.append(player_state(bus, vlc))
+
+    run = threading.Thread(target=preview.run_preview, args=([str(a)], 50, 0.01, 4, 5.0, 5.0, 0.2),
+                           kwargs={"after_frames": after})
+    run.start()
+    assert wait_for(lambda: len(seen) == 1)
+    assert seen[0]["status"] == "Paused" and seen[0]["position"] >= 10_000_000 + preview.MOVED
+    assert run.is_alive()                                  # the VLC is watched after the step
+    (bus / "players" / f"{vlc}.json").unlink()
+    run.join(timeout=15)
+    assert not run.is_alive()
+    calls: list = []
+    assert preview.run_preview([], 50, 0.01, 4, 1.0, after_frames=lambda: calls.append(1)) == 0
+    assert preview.run_preview([str(a)], 0, 0.01, 4, 1.0,
+                               after_frames=lambda: calls.append(2)) == 0
+    assert calls == [1, 2]
+
+    def broken() -> None:
+        raise RuntimeError("no compositor")
+
+    assert preview.run_preview([], 50, 0.01, 4, 1.0, after_frames=broken) == 0
+
+
+def test_restore_hands_the_order_to_the_preview(bus: Path, tmp_path: Path,
+                                                monkeypatch: pytest.MonkeyPatch,
+                                                capsys: pytest.CaptureFixture) -> None:
+    """With an order the preview process gets the entries in a file and arranges the
+    windows from it; the file is removed, an unusable file arranges nothing.
+
+    Args:
+        bus: Folder of the fake bus.
+        tmp_path: Temporary folder of the test.
+        monkeypatch: pytest fixture to change the environment.
+        capsys: pytest fixture that captures the output.
+    """
+    del bus  # gdbus of the fake bus on PATH
+    cli = _cli()
+    started: list = []
+    arranged: list = []
+    monkeypatch.setattr(cli, "STATE_DIR", tmp_path)
+    monkeypatch.setattr(cli, "spawn_detached", lambda cmd, cwd, env=None: started.append(cmd))
+    monkeypatch.setattr(cli, "_apply_order", lambda e, t, d: arranged.append((e, t, d)))
+    cfg = {"preview": 50, "preview_play": 0.5, "preview_parallel": 4, "preview_timeout": 7.0,
+           "maximize_timeout": 20.0}
+    vlc = {"category": cli.CAT_VLC, "cmd": ["vlc", "/v/a - b.mp4"], "files": ["/v/a - b.mp4"],
+           "order": 3}
+    mpv = dict(vlc, cmd=["mpv", "/v/c.mp4"], files=["/v/c.mp4"])
+    assert cli.preview_files(cfg, [vlc, mpv]) == ["/v/a - b.mp4"]
+    assert cli.preview_files(dict(cfg, preview=0), [vlc]) == []
+    assert cli.start_preview(cfg, [vlc], [vlc, mpv]) is True
+    target = tmp_path / cli.ORDER_FILE_NAME
+    assert started[0][3:6] == ["preview", "--order-from", str(target)]
+    assert started[0][-3:] == ["20.0", "--", "/v/a - b.mp4"]
+    assert "arranged after that" in capsys.readouterr().out
+    cli.order_from_file(str(target), 20.0)
+    assert arranged == [([vlc, mpv], 20.0, False)] and not target.exists()
+    cli.order_from_file(str(target), 20.0)                 # gone: nothing is arranged
+    target.write_text("{}", encoding="utf-8")
+    cli.order_from_file(str(target), 20.0)                 # no entries: nothing is arranged
+    assert len(arranged) == 1
+    assert cli.start_preview(cfg, [mpv], [mpv]) is False
+    monkeypatch.setenv("PATH", "/nonexistent")
+    assert cli.preview_files(cfg, [vlc]) == []
+
+
+def test_main_passes_the_order_file(monkeypatch: pytest.MonkeyPatch) -> None:
+    """'session-snap preview --order-from FILE' gives run_preview the step that arranges
+    the windows from that file.
+
+    Args:
+        monkeypatch: pytest fixture to change the environment.
+    """
+    cli = _cli()
+    seen: list = []
+    arranged: list = []
+    monkeypatch.setattr(cli, "init_paths", lambda base=None: None)
+    monkeypatch.setattr(cli, "setup_logging", lambda: None)
+    monkeypatch.setenv("SESSION_SNAP_DIR", "/nonexistent")
+    monkeypatch.setattr(cli, "order_from_file", lambda path, t: arranged.append((path, t)))
+
+    def fake(*args, after_frames=None):
+        """Stand-in for run_preview: note the arguments and run the step.
+
+        Args:
+            *args: Positional arguments of run_preview.
+            after_frames (Callable[[], None]): The step after the frames.
+
+        Returns:
+            int: Exit code 0.
+        """
+        seen.append(args)
+        after_frames()
+        return 0
+
+    monkeypatch.setattr(cli.preview, "run_preview", fake)
+    assert cli.main(["preview", "--order-from", "/s/o.json", "--percent", "30", "--play", "0.5",
+                     "--parallel", "2", "--timeout", "6", "--wait", "3", "--", "/v/a.mp4"]) == 0
+    assert seen == [(["/v/a.mp4"], 30, 0.5, 2, 3.0, 6.0)]
+    assert arranged == [("/s/o.json", 3.0)]

@@ -8,6 +8,18 @@ were delivered as single files and imported into the repository afterwards (see
 
 ## [Unreleased]
 
+## [2.3.3] - 2026-12-25
+
+### Fixed
+
+- VLC preview frames were missing in most windows after a restore: a paused VLC draws the
+  frame only when its window is activated after the frame was played, but restore arranged
+  the windows (which activates each one) before the preview process played the frames. With
+  a VLC preview the windows are now arranged by the preview process as soon as the frames
+  are done (measured on 25 Dec 2026: every run with a later arranging pass showed the
+  frames, every run without one did not). The overlay of restore closes earlier by the time
+  the arranging took; the windows are arranged a few seconds after it.
+
 ## [2.3.2] - 2026-12-25
 
 ### Fixed
