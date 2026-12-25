@@ -36,6 +36,7 @@ import shutil
 import subprocess
 import threading
 import time
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import unquote, urlparse
@@ -318,8 +319,19 @@ class Watchers:
         self.sel.close()
 
 
+def _after(after_frames: Callable[[], None] | None) -> None:
+    """Run the step that follows the frames; its failure must not end the preview process."""
+    if after_frames is None:
+        return
+    try:
+        after_frames()
+    except Exception as exc:  # pylint: disable=broad-exception-caught  # foreign step
+        log.info("preview: step after the frames failed: %s", exc)
+
+
 def run_preview(files: list, percent: int, play: float, parallel: int, wait: float,
-                timeout: float = 10.0, check_every: float = CHECK_EVERY) -> int:
+                timeout: float = 10.0, check_every: float = CHECK_EVERY,
+                after_frames: Callable[[], None] | None = None) -> int:
     """Show preview frames in the restored VLCs, then watch them until their first play.
 
     Args:
@@ -330,14 +342,20 @@ def run_preview(files: list, percent: int, play: float, parallel: int, wait: flo
         wait: Seconds to wait for the VLCs to appear on the session bus.
         timeout: Longest wait in seconds for one VLC to start playing.
         check_every: Seconds between two checks whether watched VLCs still exist.
+        after_frames: Called once when every VLC has played its frame and is paused again
+            (also when there is nothing to show), before the VLCs are watched. A paused
+            VLC draws the frame only when its window is activated after that, so restore
+            arranges the windows here.
 
     Returns:
         Exit code (0 also when there is nothing to do).
     """
     if percent <= 0 or not files:
+        _after(after_frames)
         return 0
     if not shutil.which("gdbus"):
         log.info("preview: gdbus not found - no preview for VLC")
+        _after(after_frames)
         return 0
     percent = min(percent, 99)
     players = find_players(files, wait)
@@ -356,6 +374,7 @@ def run_preview(files: list, percent: int, play: float, parallel: int, wait: flo
     log.info("preview: frame shown in %d VLC(s), %d did not start to play, %d failed - %.1f s",
              len(results[SHOWN]), len(results[NO_PLAYBACK]), len(results[FAILED]),
              time.monotonic() - began)
+    _after(after_frames)
     watchers = Watchers()
     for name, _path, length in results[SHOWN] + results[NO_PLAYBACK]:   # both were sought
         watchers.add(name, length)

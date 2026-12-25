@@ -4700,12 +4700,19 @@ def cmd_restore(cfg, spec: str | None, start_all: bool, dry_run: bool,
         rc = run_launches(chosen, cfg["delay"], dry_run,
                           cfg["maximize"] if maximize else set(), cfg["maximize_timeout"],
                           cfg["fullscreen"] if maximize else set())
-        if mode == "saved":
-            sigs = {signature(c) for c in chosen}
-            _apply_order(chosen + [e for e in entries if signature(e) not in sigs],
-                         cfg["maximize_timeout"], dry_run)
+        sigs = {signature(c) for c in chosen}
+        ordered = chosen + [e for e in entries if signature(e) not in sigs]
+        # A paused VLC draws its preview frame only when its window is activated AFTER the
+        # frame was played. With a preview the windows are therefore arranged by the
+        # preview process once the frames are done, not here.
+        later = bool(mode == "saved" and player_opts and not dry_run
+                     and preview_files(cfg, chosen))
+        if mode == "saved" and not later:
+            _apply_order(ordered, cfg["maximize_timeout"], dry_run)
     if player_opts and not dry_run:
-        start_preview(cfg, chosen)
+        started = start_preview(cfg, chosen, ordered if later else None)
+        if later and not started:
+            _apply_order(ordered, cfg["maximize_timeout"], dry_run)
     return rc
 
 
@@ -4730,33 +4737,82 @@ def apply_preview_options(entries: list, percent: int) -> list:
     return out
 
 
-def start_preview(cfg: dict, entries: list) -> None:
+ORDER_FILE_NAME = "order-after-preview.json"
+
+
+def preview_files(cfg: dict, entries: list) -> list:
+    """The videos of the entries that get a preview frame from the background process.
+
+    Args:
+        cfg: Configuration (preview).
+        entries: The started entries.
+
+    Returns:
+        Paths of the videos started with VLC; empty if the preview is off or gdbus is missing.
+    """
+    if not cfg["preview"] or not shutil.which("gdbus"):
+        return []
+    return [e["files"][0] for e in entries
+            if e["category"] == CAT_VLC and e["files"] and player_of(e["cmd"])[0] == "vlc"]
+
+
+def start_preview(cfg: dict, entries: list, order: list | None = None) -> bool:
     """Start the background process that gives the restored VLC videos a preview frame.
 
     Args:
         cfg: Configuration (preview, preview_play, preview_parallel, preview_timeout).
         entries: The started entries.
+        order: Entries whose windows the process arranges in the saved Alt-Tab order once
+            the frames are done; None arranges nothing.
+
+    Returns:
+        True if the process was started.
     """
     files = [e["files"][0] for e in entries
              if e["category"] == CAT_VLC and e["files"] and player_of(e["cmd"])[0] == "vlc"]
     if not cfg["preview"] or not files:
-        return
+        return False
     if not shutil.which("gdbus"):
         print("Note: no preview frames for VLC - gdbus is missing (package libglib2.0-bin)")
         log.info("preview: gdbus missing")
-        return
-    cmd = [sys.executable, "-m", "session_snap", "preview", "--percent", str(cfg["preview"]),
-           "--play", str(cfg["preview_play"]), "--parallel", str(cfg["preview_parallel"]),
-           "--timeout", str(cfg["preview_timeout"]), "--wait", str(cfg["maximize_timeout"]),
-           "--", *files]
+        return False
+    cmd = [sys.executable, "-m", "session_snap", "preview"]
+    if order is not None:
+        target = STATE_DIR / ORDER_FILE_NAME
+        tmp = target.with_name(target.name + ".tmp")
+        tmp.write_text(json.dumps({"entries": order}), encoding="utf-8")
+        os.replace(tmp, target)
+        cmd += ["--order-from", str(target)]
+    cmd += ["--percent", str(cfg["preview"]),
+            "--play", str(cfg["preview_play"]), "--parallel", str(cfg["preview_parallel"]),
+            "--timeout", str(cfg["preview_timeout"]), "--wait", str(cfg["maximize_timeout"]),
+            "--", *files]
     try:
         spawn_detached(cmd, str(Path.home()))
     except OSError as exc:
         log.info("preview: not started: %s", exc)
-        return
+        return False
     print(f"Preview: {len(files)} VLC video(s) get a frame from {cfg['preview']} % "
-          "in the background (muted)")
+          "in the background (muted)"
+          + ("; the windows are arranged after that" if order is not None else ""))
     log.info("preview: started for %d VLC video(s)", len(files))
+    return True
+
+
+def order_from_file(path: str, timeout: float) -> None:
+    """Arrange the windows of the entries stored by start_preview(); the file is removed.
+
+    Args:
+        path: File written by start_preview().
+        timeout: Seconds to wait for the windows.
+    """
+    try:
+        entries = json.loads(Path(path).read_text(encoding="utf-8"))["entries"]
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        log.info("preview: order file not usable: %s", exc)
+        return
+    Path(path).unlink(missing_ok=True)
+    _apply_order(entries, timeout, False)
 
 
 def _report_protected(protected: list) -> None:
@@ -5521,6 +5577,8 @@ def build_parser() -> argparse.ArgumentParser:
     pv.add_argument("--parallel", type=int, default=8, help="VLCs handled at the same time")
     pv.add_argument("--wait", type=float, default=20.0,
                     help="seconds to wait for the VLCs on the session bus")
+    pv.add_argument("--order-from", metavar="FILE",
+                    help="arrange the windows of the entries in FILE after the frames")
     pv.add_argument("files", nargs="*", help="the restored video files")
     return ap
 
@@ -5571,6 +5629,10 @@ def main(argv: list | None = None) -> int:  # pylint: disable=too-many-return-st
     if a.cmd == "desktop-entry":
         return cmd_desktop_entry(a.remove)
     if a.cmd == "preview":
+        if a.order_from:
+            return preview.run_preview(
+                a.files, a.percent, a.play, a.parallel, a.wait, a.timeout,
+                after_frames=lambda: order_from_file(a.order_from, a.wait))
         return preview.run_preview(a.files, a.percent, a.play, a.parallel, a.wait,
                                    a.timeout)
     cfg = load_config()
