@@ -2886,6 +2886,8 @@ def title_candidates(title: str) -> list:
     """File names a window title may contain: 'Photo 2.png', 'Photo 2.png - nomacs',
     '*Photo 2.png (2/5)', 'Photo 2.png (2/5) - Image Viewer' ... -> ['Photo 2.png', ...].
     The counter "(n/m)" is removed wherever it stands, before names with "/" are dropped.
+    A file name may contain a separator itself ('2026-01-31 - Clip.mp4 - VLC media player'),
+    so the title cut before each separator follows the single sections.
 
     Args:
         title: Window title.
@@ -2895,6 +2897,7 @@ def title_candidates(title: str) -> list:
     """
     t = _TITLE_COUNTER.sub("", title.strip()).lstrip("*").strip()
     out = [t] + [x.strip() for x in _TITLE_SEP.split(t)]
+    out += [t[:m.start()].strip() for m in _TITLE_SEP.finditer(t)]
     return [x for x in _uniq(out) if x and "/" not in x]
 
 
