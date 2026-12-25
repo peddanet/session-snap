@@ -8,6 +8,8 @@ were delivered as single files and imported into the repository afterwards (see
 
 ## [Unreleased]
 
+## [2.3.1] - 2026-12-25
+
 ### Fixed
 
 - VLC preview frames stayed black in most windows of a large restore: VLC fills its file cache
