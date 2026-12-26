@@ -8,6 +8,8 @@ were delivered as single files and imported into the repository afterwards (see
 
 ## [Unreleased]
 
+## [2.4.1] - 2026-12-26
+
 ### Fixed
 - Preview frames: a demanding video (seen with 2160x3840 at 60 frames/s) stayed black
   after a restore. Its seek to the middle arrived late, the jump of the position was
