@@ -8,6 +8,12 @@ were delivered as single files and imported into the repository afterwards (see
 
 ## [Unreleased]
 
+### Fixed
+- Preview frames: a demanding video (seen with 2160x3840 at 60 frames/s) stayed black
+  after a restore. Its seek to the middle arrived late, the jump of the position was
+  taken for playing and the video was paused before its first frame. The preview now
+  waits until the position has moved past the seek target.
+
 ## [2.4.0] - 2026-12-26
 
 ### Added

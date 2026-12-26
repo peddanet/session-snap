@@ -556,3 +556,51 @@ def test_main_passes_the_order_file(monkeypatch: pytest.MonkeyPatch) -> None:
                      "--parallel", "2", "--timeout", "6", "--wait", "3", "--", "/v/a.mp4"]) == 0
     assert seen == [(["/v/a.mp4"], 30, 0.5, 2, 3.0, 6.0)]
     assert arranged == [("/s/o.json", 3.0)]
+
+
+def test_late_seek_does_not_count_as_playing(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A seek that arrives late - the position read right after it is still the old one -
+    is not taken for playing: the pause comes only after the position moved past the seek
+    target.
+
+    Args:
+        monkeypatch: pytest fixture to replace the D-Bus calls.
+    """
+    state = {"position": 0, "seek_at": 0.0, "play_at": 0.0, "paused_at": -1}
+
+    def position() -> int:
+        """Position of the invented player.
+
+        Returns:
+            The position in microseconds.
+        """
+        now = time.monotonic()
+        if not state["seek_at"] or now < state["seek_at"]:
+            return state["position"]            # the seek has not arrived yet
+        ran = now - state["play_at"] - 0.5      # frames appear half a second after Play
+        return 10_000_000 + (250_000 + int(ran * 1e6) if state["play_at"] and ran >= 0 else 0)
+
+    def call(_name: str, _path: str, method: str, *_args: str, **_kw: float) -> str:
+        """Stand-in for gdbus_call(): notes seek, play and pause.
+
+        Args:
+            method: Method that is called.
+            *_args: Arguments of the method.
+            **_kw: Keyword arguments of gdbus_call().
+
+        Returns:
+            The reply of a successful call.
+        """
+        if method.endswith(".Seek"):
+            state["seek_at"] = time.monotonic() + 0.2
+        elif method.endswith(".Play"):
+            state["play_at"] = time.monotonic()
+        elif method.endswith(".Pause"):
+            state["paused_at"] = position()
+        return "()"
+
+    monkeypatch.setattr(preview, "gdbus_call", call)
+    monkeypatch.setattr(preview, "_get",
+                        lambda _name, prop: f"(<int64 {position()}>,)" if prop == "Position" else "")
+    assert preview.show_frame(preview.VLC_PREFIX, 20_000_000, 50, 0.01, 5.0) == preview.SHOWN
+    assert state["paused_at"] >= 10_000_000 + preview.MOVED

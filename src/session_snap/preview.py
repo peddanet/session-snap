@@ -18,6 +18,10 @@ while the video waits, and the first play starts at the beginning:
   (measured on 24 Dec 2026: one VLC, 1.6 s from ``Play`` to the first move). A fixed play
   time paused most VLCs of a large restore before they had drawn anything, so the process
   waits for the position to move, at most ``timeout`` seconds.
+* A seek in a demanding video (measured on 26 Dec 2026: 2160x3840, 60 frames/s,
+  20 Mbit/s) arrives late: ``Position`` read right after ``Seek`` was still the old one,
+  the jump to the target then looked like playing ("plays after 0.2 s") and the video was
+  paused before its first frame. The position therefore has to move past the seek target.
 
 MPRIS (https://specifications.freedesktop.org/mpris-spec/latest/Player_Interface.html):
 ``Seek`` takes an offset in microseconds; VLC 3.0.20 clamps a negative result at 0
@@ -221,8 +225,11 @@ def show_frame(name: str, length: int, percent: int, play: float, timeout: float
     steps = [(PROPS + ".Set", PLAYER, "Volume", "<0.0>"),
              (PLAYER + ".Seek", f"int64 {length * percent // 100}")]
     ok = all(gdbus_call(name, OBJECT, *s) is not None for s in steps)
+    target = length * percent // 100
     start = parse_float(_get(name, "Position"))
-    start = length * percent // 100 if start is None else start
+    # a seek that has not arrived yet still reports the old position; its arrival must not
+    # count as playing, so the position has to move past the seek target
+    start = target if start is None else max(start, target)
     ok = ok and gdbus_call(name, OBJECT, PLAYER + ".Play") is not None
     result = FAILED
     if ok:
