@@ -8,6 +8,21 @@ were delivered as single files and imported into the repository afterwards (see
 
 ## [Unreleased]
 
+### Changed
+- Documentation brought up to the state of 2.4.1; the releases 2.3.2 to 2.4.1 had changed
+  behaviour, a module and a setting without it. User guide: recorded windows of
+  Chrome-based browsers, the setting `relaunch`, the order of the steps of the VLC
+  preview, table of changes 2.3.0 to 2.4.1. Developer guide: module `browser_state.py`,
+  fields `browser_profiles` and `browser_windows`, commands of a session file. Glossary:
+  session file (SNSS). README and CONTRIBUTING no longer call the user interface German
+  (English since 2.2.3).
+
+### Added
+- `docs/engineering-report.md`: which problems had to be solved and how, with diagrams,
+  portability to Ubuntu, Debian and other distributions, limits.
+- `docs/decisions/` with the first two records: own record of Chrome windows (2.4.0),
+  arranging the windows after the VLC preview frames (2.3.3).
+
 ## [2.4.1] - 2026-12-26
 
 ### Fixed

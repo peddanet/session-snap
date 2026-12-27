@@ -5,7 +5,7 @@ after a cold boot, and terminate them on request — a lightweight replacement f
 **Pop!_OS 24.04 with the COSMIC desktop (Wayland)**.
 
 session-snap runs as the normal desktop user and uses the Python standard library only. Its
-user interface is German; the documentation is English.
+user interface and its documentation are English.
 
 ![Main menu of session-snap in a terminal](docs/images/main-menu.png)
 
@@ -111,6 +111,8 @@ The screenshots show Lorem-ipsum demo data from `examples/`: the terminal screen
 | [docs/user.md](docs/user.md) | User guide: installation, commands, interface, configuration, use cases, troubleshooting |
 | [docs/developer.md](docs/developer.md) | Developer guide: platform analysis, architecture, data model, algorithms, verification |
 | [docs/glossary.md](docs/glossary.md) | Every technical term with a link for further reading |
+| [docs/engineering-report.md](docs/engineering-report.md) | Which problems had to be solved and how, portability to other distributions, limits |
+| [docs/decisions/](docs/decisions/README.md) | One record per load-bearing decision, with the alternatives not chosen |
 | [CHANGELOG.md](CHANGELOG.md) | Version history |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Branches, quality gates, release procedure |
 
