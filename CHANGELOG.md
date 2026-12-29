@@ -8,6 +8,21 @@ were delivered as single files and imported into the repository afterwards (see
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-12-29
+
+### Changed
+- Restore: the input stays locked until the VLC preview frames are made and the windows
+  are arranged. The restore waits for the preview process (progress in
+  `preview-status.json`, shown as "Preview frames: n of m") and arranges the windows
+  itself. Before, both ran after the lock had ended, and for 23 to 36 seconds (three
+  logged runs with 59 to 67 entries) windows came to the front while the user worked.
+
+### Fixed
+- The COSMIC Media Player was not paused after a restore (2.4.3): it registers on the
+  session bus with the MPRIS prefix twice, and that name was not recognised.
+- A video player started by a file manager only to make a thumbnail (`--thumbnail`) was
+  recorded as an open video and started again by the restore.
+
 ## [2.4.4] - 2026-12-29
 
 ### Fixed

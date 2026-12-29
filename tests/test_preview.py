@@ -726,3 +726,206 @@ def test_watcher_is_not_started_for_another_layout(
     assert cli.ensure_watcher() is False and not calls
     monkeypatch.setattr(cli, "STATE_DIR", home / ".local" / "state" / "session-snap")
     assert cli.ensure_watcher() is True and calls == [1]
+
+
+def test_doubled_mpris_name_is_found(bus: Path, tmp_path: Path) -> None:
+    """A player whose bus name repeats the MPRIS prefix (COSMIC Media Player) is found by
+    the plain prefix and paused; names of other players are not.
+
+    Args:
+        bus: Folder of the fake bus.
+        tmp_path: Temporary folder of the test.
+    """
+    prefix = "org.mpris.MediaPlayer2.cosmic-player"
+    doubled = f"org.mpris.MediaPlayer2.{prefix}.pid7"
+    add_player(bus, "org.mpris.MediaPlayer2.vlc.instance1", tmp_path / "a.mp4")
+    assert preview.bus_names(prefix) == []
+    timer = threading.Timer(0.3, add_player, (bus, doubled, tmp_path / "new.mp3"),
+                            {"status": "Playing", "play_at": time.time()})
+    timer.start()
+    try:
+        assert preview.pause_new(prefix, 1, 10.0, 0.05) == 1
+    finally:
+        timer.cancel()
+    assert preview.bus_names(prefix) == [doubled]
+    assert player_state(bus, doubled)["status"] == "Paused"
+
+
+def test_restore_waits_for_the_frames(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The status file tells the waiting restore how far the frames are: it returns True
+    once the preview process reports them done and False after the time limit.
+
+    Args:
+        tmp_path: Temporary folder of the test.
+        monkeypatch: pytest fixture to replace the progress display.
+    """
+    cli = _cli()
+    shown: list = []
+    monkeypatch.setattr(cli, "busy", lambda text, done=0, total=0: shown.append((done, total)))
+    status = tmp_path / cli.STATUS_FILE_NAME
+    cfg = {"maximize_timeout": 0.3, "preview_timeout": 0.0, "preview_play": 0.0,
+           "preview_parallel": 8}
+    assert cli.read_preview_status(status) == {}
+    assert cli.frames_timeout(dict(cfg, preview_timeout=10.0, preview_play=1.0,
+                                   maximize_timeout=20.0), 34) == 20.0 + 5 * 13.0
+    assert cli.wait_for_frames(status, cfg, 3, 0.02) is False          # nothing written
+    cli.write_preview_status(status, 2, 3, False)
+    timer = threading.Timer(0.3, cli.write_preview_status, (status, 3, 3, True))
+    timer.start()
+    try:
+        assert cli.wait_for_frames(status, dict(cfg, maximize_timeout=10.0), 3, 0.02) is True
+    finally:
+        timer.cancel()
+    assert (2, 3) in shown
+    status.write_text("[1]", encoding="utf-8")
+    assert cli.read_preview_status(status) == {}
+
+
+def test_preview_process_gets_the_status_file(
+        bus: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """start_preview() hands the status file to the preview process and resets it first,
+    so a result of an earlier run is not taken for this one.
+
+    Args:
+        bus: Folder of the fake bus.
+        tmp_path: Temporary folder of the test.
+        monkeypatch: pytest fixture to change the environment.
+    """
+    del bus  # gdbus of the fake bus on PATH
+    cli = _cli()
+    started: list = []
+    monkeypatch.setattr(cli, "STATE_DIR", tmp_path)
+    monkeypatch.setattr(cli, "spawn_detached", lambda cmd, cwd, env=None: started.append(cmd))
+    cfg = {"preview": 50, "preview_play": 1.0, "preview_parallel": 8, "preview_timeout": 10,
+           "maximize_timeout": 20.0}
+    vlc = {"category": cli.CAT_VLC, "cmd": ["vlc", "/v/a.mp4"], "files": ["/v/a.mp4"]}
+    status = tmp_path / cli.STATUS_FILE_NAME
+    cli.write_preview_status(status, 5, 5, True)
+    assert cli.start_preview(cfg, [vlc], None, status) is True
+    at = started[0].index("--status-file")
+    assert started[0][at + 1] == str(status) and "--order-from" not in started[0]
+    assert cli.read_preview_status(status) == {"done": 0, "total": 0, "frames": False}
+
+
+def test_main_reports_the_frames(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """'session-snap preview --status-file FILE' writes the progress and, after the
+    frames, that they are done.
+
+    Args:
+        tmp_path: Temporary folder of the test.
+        monkeypatch: pytest fixture to change the environment.
+    """
+    cli = _cli()
+    status = tmp_path / "status.json"
+    seen: list = []
+    monkeypatch.setattr(cli, "init_paths", lambda base=None: None)
+    monkeypatch.setattr(cli, "setup_logging", lambda: None)
+    monkeypatch.setenv("SESSION_SNAP_DIR", "/nonexistent")
+
+    def fake(*args, after_frames=None, progress=None):
+        """Stand-in for run_preview: report one of two VLCs, then run the step.
+
+        Args:
+            *args: Positional arguments of run_preview.
+            after_frames (Callable[[], None]): The step after the frames.
+            progress (Callable[[int, int], None]): The progress report.
+
+        Returns:
+            int: Exit code.
+        """
+        del args
+        progress(1, 2)
+        seen.append(cli.read_preview_status(status))
+        after_frames()
+        return 0
+
+    monkeypatch.setattr(cli.preview, "run_preview", fake)
+    assert cli.main(["preview", "--status-file", str(status), "--", "/v/a.mp4", "/v/b.mp4"]) == 0
+    assert seen == [{"done": 1, "total": 2, "frames": False}]
+    assert cli.read_preview_status(status)["frames"] is True
+
+
+def test_run_preview_reports_every_vlc(bus: Path, tmp_path: Path) -> None:
+    """run_preview() reports the found VLCs first and then every finished one.
+
+    Args:
+        bus: Folder of the fake bus.
+        tmp_path: Temporary folder of the test.
+    """
+    files = [tmp_path / "a.mp4", tmp_path / "b.mp4"]
+    for i, f in enumerate(files):
+        add_player(bus, f"org.mpris.MediaPlayer2.vlc.instance{i + 1}", f)
+    names = [f"org.mpris.MediaPlayer2.vlc.instance{i + 1}" for i in range(2)]
+    reports: list = []
+    order: list = []
+    run = threading.Thread(
+        target=preview.run_preview, args=([str(f) for f in files], 50, 0.05, 2, 5.0, 5.0, 0.2),
+        kwargs={"after_frames": lambda: order.append(list(reports)),
+                "progress": lambda d, t: reports.append((d, t))})
+    run.start()
+    assert wait_for(lambda: len(order) == 1)
+    assert reports[0] == (0, 2) and sorted(reports[1:]) == [(1, 2), (2, 2)]
+    assert order == [reports]                    # all reports came before the step
+    for name in names:
+        (bus / "players" / f"{name}.json").unlink()
+    run.join(10)
+    assert not run.is_alive()
+
+
+def test_thumbnail_helper_is_no_open_video() -> None:
+    """A video player a file manager runs only to make a thumbnail is not recorded."""
+    cli = _cli()
+    cfg = cli.load_config()
+    helper = cli.Proc(11, 1, ["/usr/bin/cosmic-player", "--thumbnail", "/v/a.mp4", "--size",
+                              "256"], "/usr/bin/cosmic-player", "/", 5)
+    player = cli.Proc(12, 1, ["/usr/bin/cosmic-player", "/v/b.mp3"], "/usr/bin/cosmic-player",
+                      "/", 6)
+    entries = cli._host_entries({11: helper, 12: player}, cfg, set())  # pylint: disable=protected-access
+    assert [e["pid"] for e in entries] == [12]
+
+
+def test_windows_are_arranged_while_the_input_is_locked(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Restore waits for the frames and arranges the windows before it returns, in both
+    orders; without started preview process and with the order of the start nothing is
+    arranged.
+
+    Args:
+        tmp_path: Temporary folder of the test.
+        monkeypatch: pytest fixture to replace the steps around the restore.
+    """
+    cli = _cli()
+    steps: list = []
+    vlc = {"category": cli.CAT_VLC, "program": "vlc", "cmd": ["vlc", "/v/a.mp4"],
+           "files": ["/v/a.mp4"], "pid": 1, "start": 1, "order": 3}
+    cfg = dict(cli.load_config(), overlay="", browser_session=False)
+    monkeypatch.setattr(cli, "STATE_DIR", tmp_path)
+    monkeypatch.setattr(cli, "pick_snapshot", lambda spec: tmp_path / "s.json")
+    monkeypatch.setattr(cli, "_load_or_report", lambda path: {"entries": [vlc]})
+    monkeypatch.setattr(cli, "running_signatures", lambda cfg: set())
+    monkeypatch.setattr(cli, "load_programs", lambda: {})
+    monkeypatch.setattr(cli, "apply_programs", lambda chosen, progs: (chosen, []))
+    monkeypatch.setattr(cli, "ensure_watcher", lambda: False)
+    monkeypatch.setattr(cli, "start_pause_new", lambda cfg, entries: 0)
+    monkeypatch.setattr(cli, "run_launches", lambda *a, **k: steps.append("launch") or 0)
+    monkeypatch.setattr(cli, "wait_for_frames",
+                        lambda path, cfg, n: steps.append(("frames", path.name, n)) or True)
+    monkeypatch.setattr(cli, "_apply_order",
+                        lambda e, t, d: steps.append(("arrange", [x.get("order") for x in e])))
+    started = [True]
+    monkeypatch.setattr(cli, "start_preview",
+                        lambda cfg, e, order=None, status=None:
+                        steps.append(("preview", order, status.name)) or started[0])
+    assert cli.cmd_restore(cfg, "latest", True, False, order="saved") == 0
+    assert steps == ["launch", ("preview", None, cli.STATUS_FILE_NAME),
+                     ("frames", cli.STATUS_FILE_NAME, 1), ("arrange", [3])]
+    steps.clear()
+    assert cli.cmd_restore(cfg, "latest", True, False, order="keep") == 0
+    assert steps[-2:] == [("frames", cli.STATUS_FILE_NAME, 1), ("arrange", [0])]
+    steps.clear()
+    started[0] = False
+    assert cli.cmd_restore(cfg, "latest", True, False, order="keep") == 0
+    assert steps == ["launch", ("preview", None, cli.STATUS_FILE_NAME)]
+    steps.clear()
+    assert cli.cmd_restore(cfg, "latest", True, False, order="saved") == 0
+    assert steps[-1] == ("arrange", [3]) and ("frames", cli.STATUS_FILE_NAME, 1) not in steps
