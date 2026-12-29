@@ -8,6 +8,8 @@ were delivered as single files and imported into the repository afterwards (see
 
 ## [Unreleased]
 
+## [2.6.0] - 2026-12-29
+
 ### Changed
 - Alt-Tab order: windows that are not in the snapshot stay in front of the arranged
   windows, in the order they had before the restore. Before, the arranging put every
