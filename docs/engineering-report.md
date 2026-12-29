@@ -373,7 +373,7 @@ frame or the VLC cone, also in the window overview. The goal: a frame from the m
 first play still starts at the beginning. mpv does this with a small Lua script inside the
 player. VLC 3 has no such hook, so a background process controls every VLC through MPRIS.
 
-Four separate causes had to be found one after another:
+Five separate causes had to be found one after another:
 
 | # | Symptom | Measured cause | Solution | Release |
 |---|---|---|---|---|
@@ -381,6 +381,7 @@ Four separate causes had to be found one after another:
 | 2 | Most windows black in a large restore | VLC fills its file cache before it plays; 1.0 s of play ended before the first frame | Wait until the position moves, then play on | 2.3.1 |
 | 3 | Frames present in the player, cone in the overview | A paused VLC draws the frame only when its window is activated after the frame was played | The preview process arranges the windows after the frames | 2.3.3 |
 | 4 | One demanding video constantly black | Its seek arrived late; the jump of the position was taken for playing | Only movement past the seek target counts | 2.4.1 |
+| 5 | A third of the windows black after a restore with the order "as started" | Cause 3 again: in that mode no window was activated after the frames | The started windows are activated in the order of their start | after 2.4.2 |
 
 **Cause 3** was found by reconstructing all runs of one day from the log: every run with an
 arranging pass after the preview showed the frames, every run without one did not. A manual

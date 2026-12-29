@@ -102,6 +102,60 @@ def vlc_names() -> list:
     return [n for n in names if n == VLC_PREFIX or n.startswith(VLC_PREFIX + ".")]
 
 
+def bus_names(prefix: str) -> list:
+    """Bus names on the session bus that are the prefix or start with it and a dot.
+
+    Args:
+        prefix: Start of the names, e.g. ``org.mpris.MediaPlayer2.cosmic-player``.
+
+    Returns:
+        The matching names.
+    """
+    out = gdbus_call("org.freedesktop.DBus", "/org/freedesktop/DBus",
+                     "org.freedesktop.DBus.ListNames")
+    names = re.findall(r"'([^']+)'", out or "")
+    return [n for n in names if n == prefix or n.startswith(prefix + ".")]
+
+
+def pause_new(prefix: str, count: int, seconds: float, poll: float = 0.2) -> int:
+    """Pause players that appear on the session bus from now on.
+
+    For players without an option to start paused. Players that are on the bus when the
+    function starts belong to the user and are left alone. A new player gets ``Pause``
+    whenever it reports ``Playing``; it counts as done once it reports ``Paused`` after
+    that (a player that still loads its file may report ``Paused`` before it plays).
+
+    Args:
+        prefix: Prefix of the MPRIS bus names of the player.
+        count: Number of players to pause.
+        seconds: Longest time to wait for them.
+        poll: Seconds between two looks at the bus.
+
+    Returns:
+        Number of players paused.
+    """
+    known = set(bus_names(prefix))
+    done: set = set()
+    sent: set = set()
+    start = time.monotonic()
+    while len(done) < count and time.monotonic() - start < seconds:
+        for name in bus_names(prefix):
+            if name in known or name in done:
+                continue
+            status = _get(name, "PlaybackStatus")
+            if "Playing" in status:
+                gdbus_call(name, OBJECT, PLAYER + ".Pause")
+                sent.add(name)
+            elif "Paused" in status and name in sent:
+                done.add(name)
+                log.info("pause: %s paused after %.1f s", name, time.monotonic() - start)
+        time.sleep(poll)
+    if len(done) < count:
+        log.info("pause: %d of %d player(s) %s paused within %.0f s", len(done), count, prefix,
+                 seconds)
+    return len(done)
+
+
 def _get(name: str, prop: str) -> str:
     return gdbus_call(name, OBJECT, PROPS + ".Get", PLAYER, prop) or ""
 
