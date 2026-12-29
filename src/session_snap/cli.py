@@ -3687,17 +3687,24 @@ def ensure_watcher() -> bool:
 
 def _match_windows(entries: list, windows: list) -> dict:
     """{index of entry: index of window}. Files are matched by their name in the window
-    title, programs without files by their app_id. Every window is used once."""
+    title, programs without files by their app_id. Every window is used once.
+    A program without files that has several windows (terminals, windows of a web app)
+    gets the window with the title recorded when the snapshot was saved, if that window
+    still exists; only the rest is matched by the app_id alone."""
     used, out = set(), {}
-    for pass_files in (True, False):
+    for kind in ("files", "title", "app"):
         for i, e in enumerate(entries):
-            if i in out or bool(e.get("files")) != pass_files:
+            if i in out or bool(e.get("files")) != (kind == "files"):
+                continue
+            if kind == "title" and not e.get("order_title"):
                 continue
             names = window_names(e)
             for j, (app, title) in enumerate(windows):
                 if j in used or not app_matches(app, names):
                     continue
-                if pass_files and os.path.basename(e["files"][0]) not in title_candidates(title):
+                if kind == "files" and os.path.basename(e["files"][0]) not in title_candidates(title):
+                    continue
+                if kind == "title" and title != e["order_title"]:
                     continue
                 out[i] = j
                 used.add(j)
@@ -3754,7 +3761,35 @@ def assign_order(entries: list, windows: list | None = None) -> str:
     ordered, source = current_order(plain)
     for i, j in _match_windows(entries, ordered).items():
         entries[i]["order"] = j
+        if not entries[i].get("files"):          # tells several windows of one program apart
+            entries[i]["order_title"] = ordered[j][1]
     return source
+
+
+def windows_in_order() -> tuple[list, str]:
+    """The open windows in Alt-Tab order and the source of that order.
+
+    Returns:
+        ([(app_id, title)] oldest first, "watch", "creation" or "" without a window list).
+    """
+    states = list_windows_states()
+    if not states:
+        return [], ""
+    return current_order([(a, t) for a, t, _act in states])
+
+
+def other_windows(entries: list, windows: list) -> list:
+    """The windows that belong to no entry with a recorded position.
+
+    Args:
+        entries: Entries of the snapshot whose programs were not started now.
+        windows: Open windows as (app_id, title), in Alt-Tab order.
+
+    Returns:
+        The windows outside the snapshot, in the order given.
+    """
+    taken = set(_match_windows([e for e in entries if "order" in e], windows).values())
+    return [w for j, w in enumerate(windows) if j not in taken]
 
 
 def list_windows_states() -> list | None:
@@ -4729,6 +4764,90 @@ def _apply_order(entries: list, timeout: float, dry_run: bool) -> None:
     log.info("reordered %d of %d windows", len(done), n)
 
 
+def activate_windows(windows: list, pause: float = 0.15) -> list:
+    """Activate the given windows one after the other; the last one ends in front.
+
+    Args:
+        windows: Windows as (app_id, title); one that no longer exists is skipped.
+        pause: Seconds between two activations.
+
+    Returns:
+        The activated (app_id, title) in order.
+
+    Raises:
+        WaylandError: If the compositor does not offer activation.
+    """
+    if not windows:
+        return []
+    wl = _Wl()
+    try:
+        wl.roundtrip()
+        missing = [i for i in (WL_INFO, WL_MANAGER, "wl_seat") if i not in wl.globals]
+        if missing:
+            raise WaylandError("the compositor does not offer " + ", ".join(missing))
+        wl.bind(WL_INFO, 1)
+        manager = wl.bind(WL_MANAGER, 1)
+        seat = wl.bind("wl_seat", 1)
+        wl.roundtrip()
+        wl.roundtrip()
+        if CAP_ACTIVATE not in wl.caps:
+            raise WaylandError("the compositor does not allow activating (capability missing)")
+        live = [(h, (v["app_id"], v["title"])) for h, v in wl.handles.items()
+                if not v["closed"] and v["done"]]
+        done: list = []
+        overlay_keyboard(False)      # see reorder_windows(): the overlay must not hold it
+        try:
+            for w in windows:
+                handle = next((h for h, x in live if x == w), None)
+                if handle is None:
+                    continue
+                live.remove((handle, w))
+                wl.send(manager, 2, ("u", handle), ("u", seat))      # activate(toplevel, seat)
+                wl.roundtrip()
+                time.sleep(pause)
+                done.append(w)
+        finally:
+            overlay_keyboard(True)
+        return done
+    finally:
+        wl.close()
+
+
+def keep_others_in_front(before: list, source: str, entries: list) -> int:
+    """Bring the windows outside the snapshot back in front of the arranged ones.
+
+    Arranging activates every window of the snapshot, so a window the snapshot does not
+    know would end behind all of them. Those windows keep their order among themselves.
+
+    Args:
+        before: Windows open before the restore as (app_id, title), in Alt-Tab order.
+        source: Source of that order; only "watch" is the real Alt-Tab order.
+        entries: Entries of the snapshot whose programs were not started now.
+
+    Returns:
+        Number of windows activated.
+    """
+    others = other_windows(entries, before) if before else []
+    if not others:
+        return 0
+    if source != "watch":
+        print(f"Note: {len(others)} window(s) outside the snapshot stay behind - the watcher "
+              "was not recording the Alt-Tab order.")
+        log.info("restore: %d window(s) outside the snapshot not brought back - order source "
+                 "'%s'", len(others), source)
+        return 0
+    busy(f"Alt-Tab order: {len(others)} window(s) outside the snapshot back in front")
+    try:
+        done = activate_windows(others)
+    except (WaylandError, OSError) as exc:
+        print(f"Note: windows outside the snapshot stay behind - {exc}")
+        log.info("windows outside the snapshot not brought back: %s", exc)
+        return 0
+    log.info("restore: %d of %d window(s) outside the snapshot back in front", len(done),
+             len(others))
+    return len(done)
+
+
 def _window_modes_info(cfg, enabled: bool = True) -> str:
     """'fullscreen: images; maximized: videos' (fullscreen wins over maximize)."""
     full = cfg["fullscreen"] if enabled else set()
@@ -4827,10 +4946,12 @@ def cmd_restore(cfg, spec: str | None, start_all: bool, dry_run: bool,
             return 1
     ask = sys.stdin.isatty() and not start_all and not order
     mode = choose_order(data, order or (None if ask else cfg["order"]), ask)
+    before, source = windows_in_order() if mode == "saved" and not dry_run else ([], "")
     if not chosen:
         print("Nothing to start.")
         if mode == "saved":
             _apply_order(entries, cfg["maximize_timeout"], dry_run)
+            keep_others_in_front(before, source, entries)
         return 0
     progs = dict(load_programs(), **(overrides or {}))
     chosen, warnings = apply_programs(chosen, progs)
@@ -4870,8 +4991,10 @@ def cmd_restore(cfg, spec: str | None, start_all: bool, dry_run: bool,
         # The frames and the arranging belong to the restore: the input stays locked
         # until both are done, so no window is activated while the user works again.
         later = bool(player_opts and not dry_run and preview_files(cfg, chosen))
+        rest = ordered[len(chosen):]              # in the snapshot, not started now
         if mode == "saved" and not later:
             _apply_order(ordered, cfg["maximize_timeout"], dry_run)
+            keep_others_in_front(before, source, rest)
         if player_opts and not dry_run:
             status = STATE_DIR / STATUS_FILE_NAME if later else None
             started = start_preview(cfg, chosen, None, status)
@@ -4880,6 +5003,7 @@ def cmd_restore(cfg, spec: str | None, start_all: bool, dry_run: bool,
                     wait_for_frames(status, cfg, len(preview_files(cfg, chosen)))
                 _apply_order(entries_to_arrange(mode, chosen, ordered),
                              cfg["maximize_timeout"], dry_run)
+                keep_others_in_front(before, source, rest)
     return rc
 
 

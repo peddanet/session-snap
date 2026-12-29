@@ -10,3 +10,18 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 pytest_plugins = ["pytest_progress", "bundle_tests"]
+
+import pytest  # noqa: E402  pylint: disable=wrong-import-position  # after the path of the plugins
+
+
+@pytest.fixture(autouse=True)
+def no_real_compositor(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No test reaches the compositor of a running desktop session.
+
+    A test that needs a compositor starts a simulated one and sets the name of its socket
+    itself; that happens after this fixture and wins.
+
+    Args:
+        monkeypatch: pytest fixture to change the environment.
+    """
+    monkeypatch.setenv("WAYLAND_DISPLAY", "wayland-not-for-tests")
