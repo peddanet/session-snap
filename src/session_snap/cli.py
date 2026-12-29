@@ -152,6 +152,8 @@ MEDIA_EXT = {
 }
 
 # video players (category key "vlc" kept for compatibility with existing snapshots)
+# Options with which a file manager runs a player only to make a thumbnail.
+HELPER_OPTIONS = {"--thumbnail"}
 VIDEO_PLAYERS = {"vlc", "mpv", "celluloid", "smplayer", "haruna", "totem", "cosmic-player",
                  "parole", "dragon", "mplayer"}
 VLC_FLATPAKS = {"org.videolan.VLC"}
@@ -1676,6 +1678,8 @@ def _host_entries(procs: dict, cfg: dict, desk: set) -> list:
                 name, acmd = app_launch(orig, launcher, apps)
                 entries.append(dict(_entry(CAT_BROWSER, name, acmd, [], p, "", prot), app=True))
         elif names & cfg.get("video_players", VIDEO_PLAYERS):
+            if HELPER_OPTIONS & set(orig):
+                continue  # a file manager makes a thumbnail with the player: no open video
             files = _uniq(argf + fd_files(p.pid, MEDIA_EXT | IMAGE_EXT))
             entries += _file_entries(CAT_VLC, p, launcher, orig, files, prot, desk_ids)
         elif names & viewers or (only_images and (names & desk or _match_any(names, include))):
@@ -4863,14 +4867,19 @@ def cmd_restore(cfg, spec: str | None, start_all: bool, dry_run: bool,
         # preview process once the frames are done, not here. This holds for both orders:
         # "keep" activates the started windows in the order of their start, which is the
         # order they have anyway - without that pass the VLCs would stay black.
+        # The frames and the arranging belong to the restore: the input stays locked
+        # until both are done, so no window is activated while the user works again.
         later = bool(player_opts and not dry_run and preview_files(cfg, chosen))
         if mode == "saved" and not later:
             _apply_order(ordered, cfg["maximize_timeout"], dry_run)
-    if player_opts and not dry_run:
-        after = entries_to_arrange(mode, chosen, ordered)
-        started = start_preview(cfg, chosen, after if later else None)
-        if later and not started and mode == "saved":
-            _apply_order(ordered, cfg["maximize_timeout"], dry_run)
+        if player_opts and not dry_run:
+            status = STATE_DIR / STATUS_FILE_NAME if later else None
+            started = start_preview(cfg, chosen, None, status)
+            if later and (started or mode == "saved"):
+                if started and status is not None:
+                    wait_for_frames(status, cfg, len(preview_files(cfg, chosen)))
+                _apply_order(entries_to_arrange(mode, chosen, ordered),
+                             cfg["maximize_timeout"], dry_run)
     return rc
 
 
@@ -4896,6 +4905,7 @@ def apply_preview_options(entries: list, percent: int) -> list:
 
 
 ORDER_FILE_NAME = "order-after-preview.json"
+STATUS_FILE_NAME = "preview-status.json"
 
 # Players without an option to start paused, and the prefix of their MPRIS bus names: they
 # are paused through MPRIS as soon as they appear on the session bus. cosmic-player knows
@@ -4969,7 +4979,89 @@ def preview_files(cfg: dict, entries: list) -> list:
             if e["category"] == CAT_VLC and e["files"] and player_of(e["cmd"])[0] == "vlc"]
 
 
-def start_preview(cfg: dict, entries: list, order: list | None = None) -> bool:
+def write_preview_status(path: str | Path, done: int, total: int, frames: bool) -> None:
+    """Write the progress of the preview frames for the waiting restore.
+
+    Args:
+        path: Status file.
+        done: VLCs that are finished.
+        total: VLCs found.
+        frames: True once every VLC has played its frame and is paused again.
+    """
+    target = Path(path)
+    tmp = target.with_name(f"{target.name}.{threading.get_ident()}.tmp")
+    try:
+        tmp.write_text(json.dumps({"done": done, "total": total, "frames": frames}),
+                       encoding="utf-8")
+        os.replace(tmp, target)
+    except OSError as exc:
+        log.info("preview: status not written: %s", exc)
+
+
+def read_preview_status(path: str | Path) -> dict:
+    """Read the status file of the preview process.
+
+    Args:
+        path: Status file.
+
+    Returns:
+        Its content; empty if it cannot be read yet.
+    """
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def frames_timeout(cfg: dict, videos: int) -> float:
+    """Longest time restore waits for the preview frames.
+
+    Args:
+        cfg: Configuration (maximize_timeout, preview_play, preview_parallel, preview_timeout).
+        videos: Number of VLC videos.
+
+    Returns:
+        Seconds: the wait for the VLCs on the bus plus the longest time of every group of
+        VLCs handled together.
+    """
+    groups = -(-videos // max(1, int(cfg["preview_parallel"])))
+    return cfg["maximize_timeout"] + groups * (cfg["preview_timeout"] + cfg["preview_play"] + 2)
+
+
+def wait_for_frames(path: str | Path, cfg: dict, videos: int, poll: float = 0.2) -> bool:
+    """Wait, with the input still locked, until the preview process has shown the frames.
+
+    Args:
+        path: Status file the preview process writes.
+        cfg: Configuration, see frames_timeout().
+        videos: Number of VLC videos.
+        poll: Seconds between two looks at the status file.
+
+    Returns:
+        True if the frames are done; False after the time limit (the windows are arranged
+        anyway, the preview process goes on alone).
+    """
+    limit = frames_timeout(cfg, videos)
+    start = time.monotonic()
+    shown = -1
+    busy(f"Preview frames: waiting for {videos} VLC video(s)")
+    while time.monotonic() - start < limit:
+        status = read_preview_status(path)
+        if status.get("frames"):
+            log.info("restore: preview frames done after %.1f s", time.monotonic() - start)
+            return True
+        done, total = int(status.get("done", 0)), int(status.get("total", 0))
+        if total and done != shown:
+            shown = done
+            busy(f"Preview frames: {done} of {total} VLC video(s)", done, total)
+        time.sleep(poll)
+    log.info("restore: preview frames not done within %.0f s - arranging now", limit)
+    return False
+
+
+def start_preview(cfg: dict, entries: list, order: list | None = None,
+                  status: Path | None = None) -> bool:
     """Start the background process that gives the restored VLC videos a preview frame.
 
     Args:
@@ -4977,6 +5069,8 @@ def start_preview(cfg: dict, entries: list, order: list | None = None) -> bool:
         entries: The started entries.
         order: Entries whose windows the process arranges in the saved Alt-Tab order once
             the frames are done; None arranges nothing.
+        status: File the process writes its progress to (see wait_for_frames()); None
+            writes none.
 
     Returns:
         True if the process was started.
@@ -4996,6 +5090,9 @@ def start_preview(cfg: dict, entries: list, order: list | None = None) -> bool:
         tmp.write_text(json.dumps({"entries": order}), encoding="utf-8")
         os.replace(tmp, target)
         cmd += ["--order-from", str(target)]
+    if status is not None:
+        write_preview_status(status, 0, 0, False)      # not the result of an earlier run
+        cmd += ["--status-file", str(status)]
     cmd += ["--percent", str(cfg["preview"]),
             "--play", str(cfg["preview_play"]), "--parallel", str(cfg["preview_parallel"]),
             "--timeout", str(cfg["preview_timeout"]), "--wait", str(cfg["maximize_timeout"]),
@@ -5007,7 +5104,8 @@ def start_preview(cfg: dict, entries: list, order: list | None = None) -> bool:
         return False
     print(f"Preview: {len(files)} VLC video(s) get a frame from {cfg['preview']} % "
           "in the background (muted)"
-          + ("; the windows are arranged after that" if order is not None else ""))
+          + ("; the windows are arranged after that"
+             if order is not None or status is not None else ""))
     log.info("preview: started for %d VLC video(s)", len(files))
     return True
 
@@ -5795,6 +5893,8 @@ def build_parser() -> argparse.ArgumentParser:
                     help="seconds to wait for the VLCs on the session bus")
     pv.add_argument("--order-from", metavar="FILE",
                     help="arrange the windows of the entries in FILE after the frames")
+    pv.add_argument("--status-file", metavar="FILE",
+                    help="write the progress of the frames to FILE (read by restore)")
     pv.add_argument("files", nargs="*", help="the restored video files")
     pn = sub.add_parser("pause-new", help="pause players that cannot start paused "
                                           "(started by restore in the background)")
@@ -5852,6 +5952,15 @@ def main(argv: list | None = None) -> int:  # pylint: disable=too-many-return-st
     if a.cmd == "pause-new":
         return 0 if preview.pause_new(a.prefix, a.count, a.seconds) == a.count else 1
     if a.cmd == "preview":
+        if a.status_file:
+            def frames_done() -> None:
+                write_preview_status(a.status_file, len(a.files), len(a.files), True)
+                if a.order_from:
+                    order_from_file(a.order_from, a.wait)
+            return preview.run_preview(
+                a.files, a.percent, a.play, a.parallel, a.wait, a.timeout,
+                after_frames=frames_done,
+                progress=lambda d, t: write_preview_status(a.status_file, d, t, False))
         if a.order_from:
             return preview.run_preview(
                 a.files, a.percent, a.play, a.parallel, a.wait, a.timeout,
