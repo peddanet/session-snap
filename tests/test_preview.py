@@ -604,3 +604,98 @@ def test_late_seek_does_not_count_as_playing(monkeypatch: pytest.MonkeyPatch) ->
                         lambda _name, prop: f"(<int64 {position()}>,)" if prop == "Position" else "")
     assert preview.show_frame(preview.VLC_PREFIX, 20_000_000, 50, 0.01, 5.0) == preview.SHOWN
     assert state["paused_at"] >= 10_000_000 + preview.MOVED
+
+
+def test_players_without_pause_option_are_paused(bus: Path, tmp_path: Path) -> None:
+    """A player that appears on the bus after the start is paused; one that was there
+    before is left alone, and so is a player of another kind.
+
+    Args:
+        bus: Folder of the fake bus.
+        tmp_path: Temporary folder of the test.
+    """
+    other = "org.mpris.MediaPlayer2.cosmic-player"
+    add_player(bus, f"{other}.pid1", tmp_path / "old.mp3", status="Playing", play_at=time.time())
+    timer = threading.Timer(0.3, add_player, (bus, f"{other}.pid2", tmp_path / "new.mp3"),
+                            {"status": "Playing", "play_at": time.time()})
+    timer.start()
+    try:
+        assert preview.pause_new(other, 1, 10.0, 0.05) == 1
+    finally:
+        timer.cancel()
+    assert player_state(bus, f"{other}.pid2")["status"] == "Paused"
+    assert player_state(bus, f"{other}.pid1")["status"] == "Playing"
+    assert preview.pause_new(other, 1, 0.3, 0.05) == 0     # nothing new: gives up
+
+
+def test_restore_starts_the_pause_process(bus: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A restored file of a player without a pause option starts the pause process once
+    per kind of player; VLC and mpv do not.
+
+    Args:
+        bus: Folder of the fake bus.
+        monkeypatch: pytest fixture to change the environment.
+    """
+    del bus  # gdbus of the fake bus on PATH
+    cli = _cli()
+    started: list = []
+    monkeypatch.setattr(cli, "spawn_detached", lambda cmd, cwd, env=None: started.append(cmd))
+    cfg = {"delay": 0.4, "maximize_timeout": 20.0}
+    vlc = {"category": cli.CAT_VLC, "cmd": ["vlc", "/v/a.mp4"], "files": ["/v/a.mp4"]}
+    cos = dict(vlc, cmd=["/usr/bin/cosmic-player", "/v/b.mp3"], files=["/v/b.mp3"])
+    assert cli.start_pause_new(cfg, [vlc]) == 0 and not started
+    assert cli.start_pause_new(cfg, [cos, vlc, cos]) == 1
+    assert started[0][2:] == ["session_snap", "pause-new", "--prefix",
+                              "org.mpris.MediaPlayer2.cosmic-player", "--count", "2",
+                              "--seconds", "51"]
+    monkeypatch.setenv("PATH", "/nonexistent")
+    assert cli.start_pause_new(cfg, [cos]) == 0
+
+
+def test_log_keeps_only_the_host_of_an_address() -> None:
+    """The log line of a start names scheme and host of every address, never its path or
+    query; other arguments stay as they are."""
+    cli = _cli()
+    line = cli.log_cmd(["chrome", "--new-window", "https://mail.example.org/box?sid=SECRET",
+                        "--app-launch-url-for-shortcuts-menu-item=https://a.example/chat/123",
+                        "http://192.0.2.1/", "/home/USER/a b.mp4"])
+    assert "SECRET" not in line and "chat/123" not in line
+    assert "https://mail.example.org/..." in line and "https://a.example/..." in line
+    assert "http://192.0.2.1/" in line and "'/home/USER/a b.mp4'" in line
+
+
+def test_watcher_is_started_when_its_autostart_entry_exists(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Without a running watcher it is started when the autostart entry exists, and only
+    then; a watcher that cannot be started is reported as not started.
+
+    Args:
+        tmp_path: Temporary folder of the test.
+        monkeypatch: pytest fixture to replace the functions around the watcher.
+    """
+    cli = _cli()
+    entry = tmp_path / "session-snap-watch.desktop"
+    calls: list = []
+    monkeypatch.setattr(cli, "autostart_file", lambda: entry)
+    monkeypatch.setattr(cli, "watcher_alive", lambda lock=None: False)
+    monkeypatch.setattr(cli, "restart_watcher", lambda: calls.append(1) or True)
+    assert cli.ensure_watcher() is False and not calls          # no autostart entry
+    entry.write_text("[Desktop Entry]\n", encoding="utf-8")
+    assert cli.ensure_watcher() is True and calls == [1]
+    monkeypatch.setattr(cli, "restart_watcher", lambda: False)
+    assert cli.ensure_watcher() is False
+    monkeypatch.setattr(cli, "watcher_alive", lambda lock=None: True)
+    monkeypatch.setattr(cli, "restart_watcher", lambda: calls.append(2) or True)
+    assert cli.ensure_watcher() is False and calls == [1]       # runs already
+
+
+def test_windows_to_arrange_after_the_frames() -> None:
+    """With the saved order the snapshot's positions are used; with the order of the start
+    the started entries get their start index, so the VLCs are activated after their
+    frames without changing the order."""
+    cli = _cli()
+    a, b = {"cmd": ["vlc", "/v/a.mp4"], "order": 7}, {"cmd": ["eog", "/v/b.png"]}
+    ordered = [a, b, {"cmd": ["x"], "order": 1}]
+    assert cli.entries_to_arrange("saved", [a, b], ordered) is ordered
+    assert cli.entries_to_arrange("keep", [a, b], ordered) == [dict(a, order=0), dict(b, order=1)]
+    assert a["order"] == 7                                   # the entries are not changed
