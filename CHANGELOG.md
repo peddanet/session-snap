@@ -8,6 +8,8 @@ were delivered as single files and imported into the repository afterwards (see
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-12-29
+
 ### Changed
 - Restore: the input stays locked until the VLC preview frames are made and the windows
   are arranged. The restore waits for the preview process (progress in
