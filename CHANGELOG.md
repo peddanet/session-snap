@@ -8,6 +8,8 @@ were delivered as single files and imported into the repository afterwards (see
 
 ## [Unreleased]
 
+## [2.4.3] - 2026-12-29
+
 ### Fixed
 - Alt-Tab order: `save`, `restore` and `reload` (run by the installation) start the watcher
   when its autostart entry exists but no watcher runs, and say so. Seen on the target
