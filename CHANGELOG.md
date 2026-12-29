@@ -8,6 +8,22 @@ were delivered as single files and imported into the repository afterwards (see
 
 ## [Unreleased]
 
+## [2.6.0] - 2026-12-29
+
+### Changed
+- Alt-Tab order: windows that are not in the snapshot stay in front of the arranged
+  windows, in the order they had before the restore. Before, the arranging put every
+  window of the snapshot in front of them. This needs the order recorded by the watcher;
+  without it the restore says so and leaves these windows behind.
+<!-- decision: 0004 -->
+- Alt-Tab order: several windows of one program without files (terminals, windows of a
+  web app) keep their own places. `save` stores the window title with the position
+  (`order_title`), and the restore gives the place to the window with that title; without
+  such a window the first free window of the program takes it, as before. In two logged
+  runs of 29 December 2026 all 69 windows were found and activated, and still the two
+  windows last used did not come back in front.
+<!-- decision: 0004 -->
+
 ## [2.5.0] - 2026-12-29
 
 ### Changed
