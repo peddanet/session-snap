@@ -1,0 +1,12 @@
+# Decisions
+
+One record per load-bearing decision: context, decision, consequences, alternatives not
+chosen. A record is never rewritten; a later record names the one it replaces.
+
+| No. | Decision | Since |
+|---|---|---|
+| [0001](0001-own-record-of-chrome-windows.md) | Chrome windows are recorded by session-snap itself instead of relying on Chrome's session restore | 2.4.0 |
+| [0002](0002-arrange-windows-after-preview-frames.md) | The Alt-Tab order is arranged after the VLC preview frames, by the preview process | 2.3.3 |
+
+Decisions taken before 2.3.3 are described in the [developer guide](../developer.md) and in
+the [engineering report](../engineering-report.md); they have no record of their own.

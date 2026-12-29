@@ -1,6 +1,6 @@
 # session-snap — User Guide
 
-> Version 2.0.0. The terminal captures were recorded with 1.7.0 to 1.8.0 and still show their paths below `~/scripts/session-snap.d`; since 2.0.0 the files are in the XDG folders (see Installation). Since 2.2.3 the interface is English; the texts in the captures were changed to the English texts of 2.2.3, the layout is the recorded one. Generated from the documentation source; the PDF edition (with rendered figures, index and the complete source listing) and its Markdown source are attached to every [GitHub release](https://github.com/peddanet/session-snap/releases). Terms are explained in the [glossary](glossary.md).
+> Version 2.4.1. The terminal captures were recorded with 1.7.0 to 1.8.0 and still show their paths below `~/scripts/session-snap.d`; since 2.0.0 the files are in the XDG folders (see Installation). Since 2.2.3 the interface is English; the texts in the captures were changed to the English texts of 2.2.3, the layout is the recorded one. Generated from the documentation source; the PDF edition (with rendered figures, index and the complete source listing) and its Markdown source are attached to every [GitHub release](https://github.com/peddanet/session-snap/releases). Terms are explained in the [glossary](glossary.md).
 
 <a id="sec-intro"></a>
 
@@ -10,7 +10,19 @@
 
 Hibernation preserves a desktop session completely. It is, however, slow, it needs swap space at least as large as the RAM, and it is not always reliable on laptops. In daily use, the context that matters is much smaller: *which videos were open, which images, which browsers and which other programs — with which files, and in which order*. session-snap records exactly this information as a [snapshot](glossary.md#gl-snapshot) and restores it after a normal boot.
 
-## What is new in versions 1.5 to 2.0.0
+## What is new in versions 1.5 to 2.4.1
+
+Table: Changes from version 2.3.0 to 2.4.1.
+
+| Version | Area | Change |
+|---------|------|--------|
+| 2.3.0 | Videos | Restored paused videos show a **frame from the middle**; mpv loops endlessly ([preview frame](#sec-preview)). |
+| 2.3.1 | Videos | The VLC preview waits until VLC really plays before it pauses again; before, most windows of a large restore stayed black. |
+| 2.3.2 | Alt-Tab order | A file name that contains a separator itself (`2026-01-31 - Clip.mp4`) is found in the window title; before, such a file got no position in the order. |
+| 2.3.3 | Videos, Alt-Tab order | With VLC previews the windows are arranged **after** the frames, by the preview process; a paused VLC draws its frame only when its window is activated afterwards ([preview frame](#sec-preview)). |
+| 2.4.0 | Browsers | Chrome-based browsers: **every window is recorded** - browser windows with profile and tabs, web-app windows with the page that was open - and restored as a start of its own ([recorded windows](#sec-browserwindows)). |
+| 2.4.0 | Terminate | New setting `relaunch = no`: `kill` does not start web-app windows again ([configuration](#sec-config)). |
+| 2.4.1 | Videos | A demanding video (seen with 2160x3840 at 60 frames/s) no longer stays black: only movement of the position past the seek target counts as playing. |
 
 Table: Changes from version 1.7.0 to 2.0.0.
 
@@ -662,7 +674,7 @@ Since version 1.2.0, session-snap therefore follows the rule agreed with the use
 
 1. `kill` terminates **all** recorded browser processes, including one that contains the Claude app window.
 2. If a terminated browser process contained an [app window](glossary.md#gl-appwindow), session-snap starts that app window **again immediately**, as a separate start ([relaunch](glossary.md#gl-relaunch)). It looks for the launcher entry with the same `--app-id`, i.e. the entry that the Super key launcher uses ("Claude"). If no launcher entry exists, the recorded command line is used.
-3. The relaunch happens whether or not the app window itself was selected in the snapshot or in the checklist; what counts is whether the *terminated process* contained it. `--no-relaunch` switches this off.
+3. The relaunch happens whether or not the app window itself was selected in the snapshot or in the checklist; what counts is whether the *terminated process* contained it. `--no-relaunch` switches this off for one call, `relaunch = no` in `config.ini` permanently (since 2.4.0).
 4. `save` records the app window as a separate *Browsers* entry (program name taken from the launcher, e.g. "Claude"), so that `restore` can start it explicitly.
 
 The kill menu announces the relaunch before anything happens:
@@ -697,11 +709,54 @@ A dry run shows the exact commands, including the relaunch:
 
 **Observed on the target system** (1 November 2026): with a snapshot from a plain Chrome start, `kill` in 1.7.7 did not end the Chrome process started through Claude (`ps` before and after showed the same PID). Fixed in 1.7.8, see above.
 
+<a id="sec-browserwindows"></a>
+
+## Recorded windows of Chrome-based browsers
+
+Since 2.4.0 session-snap records the windows of Chrome, Chromium, Brave, Edge and Vivaldi itself and no longer relies on the browser's own [session restore](glossary.md#gl-sessionrestore) for them ([decision 0001](decisions/0001-own-record-of-chrome-windows.md)).
+
+**Why.** Chrome restores its last session only while it starts. After `kill` had started a web-app window again, Chrome was running and ignored the switch; of several windows of one web app only one came back, with its start page.
+
+**Save.** The browser writes its windows and tabs continuously into [session files](glossary.md#gl-snss) below `<profile>/Sessions/`. `save` reads them - it never writes - and stores per window the profile, the kind (browser window or web-app window), the address every tab shows and, for a web-app window, the app id. It prints one line per browser:
+
+```text
+chrome: 3 browser window(s) and 6 app window(s) of 2 profile(s) recorded
+```
+
+A data directory is read only while its lock names the recorded browser process. A profile whose session files are older than the browser process is left out; they belong to an earlier run.
+
+**Restore.** Every recorded window is one start of its own; the entries of the snapshot for the same web apps are dropped, so nothing opens twice:
+
+Table: Start command per recorded window.
+
+| Window | Command |
+|--------|---------|
+| Browser window | `<browser> --profile-directory=<profile> --new-window <address> <address> …` |
+| Web-app window | `<browser> --profile-directory=<profile> --app-id=<id> --app-launch-url-for-shortcuts-menu-item=<address>` |
+
+```mermaid
+%% caption: How a browser entry is restored (2.4.0)
+%% width: 80%
+flowchart TD
+  A["Browser entry in snapshot"] --> B{"recorded windows<br/>present?"}
+  B -->|yes| C["one start per window"]
+  C --> D["browser window:<br/>profile, new window, addresses"]
+  C --> E["web-app window:<br/>profile, app id, address"]
+  B -->|no, Firefox| F["resume_session_once,<br/>start Firefox"]
+  B -->|no, Chrome-based,<br/>older snapshot| G["start with<br/>--restore-last-session"]
+```
+
+**Limits.** Per tab the current address is restored, not its history or the content of forms; tab groups and window positions are not restored. The session files are an internal format of the browser and can change with a new browser release; what cannot be read is restored the old way ([browser sessions](#sec-browsersession)). The restore log contains the addresses. A browser installed as a snap keeps its data in another folder and is restored the old way.
+
+**Terminate.** With recorded windows the relaunch after `kill` is no longer needed to get the web apps back. `relaunch = no` in `config.ini` keeps the browser closed until the restore.
+
 <a id="sec-browsersession"></a>
 
 ## Browser sessions
 
 Since 1.7.9 a restore brings back the browsers **with their last session**: all profiles that were open, each with its windows and tabs. `browser_session = no` in `config.ini` switches it off.
+
+Since 2.4.0 the following applies to Firefox and, for Chrome-based browsers, only to snapshots without [recorded windows](#sec-browserwindows) (snapshots written before 2.4.0, or a browser whose session files could not be read).
 
 **Chrome, Chromium, Brave, Edge, Vivaldi.** Chrome keeps the profiles that are open in the file `Local State` of its user data directory (key `profile.last_active_profiles`) [[chromeprefs]](#ref-chromeprefs); the display names (e.g. *Lorem*, *Ipsum*) are in `profile.info_cache`. session-snap stores this list with the snapshot; `show` prints it. On restore, Chrome is started **without** `--profile-directory` and **with** `--restore-last-session`. With this switch every profile Chrome opens at startup restores its last session, and without a profile directory Chrome opens all profiles that were open at the end [[chromestartup]](#ref-chromestartup). The switch works only when Chrome **starts**; a running Chrome ignores it [[chromerestore]](#ref-chromerestore). Therefore:
 
@@ -949,6 +1004,10 @@ Table: How the preview frame is made.
 | VLC | After the restore a background process (`session-snap preview`) handles all restored VLCs, `preview_parallel` (default 8) at the same time, through their remote control on the session D-Bus ([MPRIS](glossary.md#gl-mpris)): mute, seek to the middle, play until VLC really plays (its position moves; at most `preview_timeout` seconds, default 10), then `preview_play` seconds more (default 1.0), pause, restore the volume. Then it waits for the first *play* of each VLC and seeks back to the start. | VLC 3.0.20 draws **no** frame after a seek while paused (the window stayed black). Before it plays, VLC fills its file cache (1000 ms by default); its position stays at the seek target meanwhile. Measured on 24 Dec 2026: one VLC needed 1.6 s from *play* until its position moved, more under load. Up to 2.3.0 a fixed 1.0 s of play paused most VLCs of a large restore before they had drawn anything. Seeking back to the start right away does not work either: VLC then redraws the first frame even while paused. |
 
 The restore does not wait for the VLC previews; the windows get their frames in the background after the restore has finished, without sound - with many videos one after the other over some seconds. The log names, per VLC, the time until it played, or that it did not play within `preview_timeout`; such a VLC still starts at the beginning on its first play, but may show no frame. The VLC part needs `gdbus` (package `libglib2.0-bin`, part of every GNOME/COSMIC desktop); without it the videos stay at their first frame and the restore says so. `--play` starts the videos playing and makes no preview.
+
+**Order of the steps (2.3.3).** A paused VLC draws the frame it played only when its window is activated *after* that frame was played (measured on 25 Dec 2026 with VLC 3.0.20 and 27 videos: runs that arranged the windows before the preview showed the VLC cone in most windows, a pass after the preview showed every frame). When the saved [Alt-Tab order](#sec-order) is to be rebuilt and VLC previews are made, the restore therefore does not arrange the windows itself: it hands the entries to the preview process in the file `order-after-preview.json` of the state folder, and that process arranges the windows once after the frames. The restore prints `Preview: 27 VLC video(s) get a frame from 50 % in the background (muted); the windows are arranged after that`; the result of the arranging is in the log. No pass was added. Without the window functions of COSMIC the frames are made, but a window shows its frame in the overview only after it was activated once.
+
+**Late seek (2.4.1).** In a demanding video the seek to the middle arrives late. The position read right after the seek is then still the old one, and its jump to the middle looked like playing: the log said `plays after 0.2 s` and the video was paused before its first frame. Since 2.4.1 the position has to move **past the seek target**.
 
 Other players (Celluloid, Totem, SMPlayer, …) start **playing** unless their pause option is added in the section `[player-options]` of `config.ini` ([configuration](#sec-config)). `--play` starts the videos playing.
 
@@ -1295,6 +1354,7 @@ Table: Keys of the section `[session-snap]` in config.ini.
 | `order` | `saved` | Alt-Tab order after a restore **without questions** (`--all`): `saved` = as recorded, `keep` = unchanged |
 | `overlay` | `fullscreen` | progress display above all windows: `fullscreen`, `corner`, `notify`, `off`; `yes` = `fullscreen`, `no` = `off` ([overlay](#sec-overlay)) |
 | `browser_session` | `yes` | browsers restore their last session ([browser sessions](#sec-browsersession)) |
+| `relaunch` | `yes` | `kill` starts the app windows of a terminated browser again; `no` = the browser stays closed until the restore opens the recorded windows (since 2.4.0, [recorded windows](#sec-browserwindows)) |
 | `preview` | 50 | paused videos show a frame from this position (percent of the length), the first play starts at the beginning; `0` = off ([preview frame](#sec-preview)) |
 | `preview_play` | 1.0 | VLC only: seconds VLC keeps playing muted **after** it has started to play, so that it draws the preview frame |
 | `preview_parallel` | 8 | VLC only: number of VLCs handled at the same time |
@@ -1327,6 +1387,7 @@ maximize_timeout = 20
 order = saved
 overlay = fullscreen
 browser_session = yes
+relaunch = yes
 preview = 50
 preview_play = 1.0
 preview_parallel = 8
@@ -1964,6 +2025,7 @@ The last command must print the three lines without `#`. Applied and confirmed o
 
 * **Window state:** positions, sizes, workspaces, playback positions and unsaved documents are not restored; windows are maximized or fullscreened, and their Alt-Tab order is rebuilt. Browsers bring back their windows and tabs through their own session restore, which session-snap triggers ([browser sessions](#sec-browsersession)).
 * **Browser sessions:** Chrome's switch works only when Chrome starts; a Chrome that still has an app window open is not ended. Firefox is restored per detected profile only.
+* **Recorded browser windows (2.4.0):** only the current address of every tab; no tab history, form content, tab groups or window positions. The session files are an internal format of the browser and can change with a new release ([recorded windows](#sec-browserwindows)).
 * **Fullscreen:** viewers without an own fullscreen option get the compositor fullscreen only (window enlarged, frame of the viewer visible).
 * **Terminate:** whether a program shows a "save changes?" dialog cannot be seen from outside; therefore only players and pure viewers are ended with SIGKILL without a question.
 * **COSMIC only for window functions:** maximizing, the window list of single-instance viewers and the Alt-Tab order use COSMIC's own protocols. Under other compositors the programs start normally.

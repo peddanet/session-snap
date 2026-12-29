@@ -167,7 +167,7 @@ Static checker for Python source code. → [[pyflakes]](#ref-pyflakes)
 File `~/.local/share/recently-used.xbel` in which GTK programs record opened files, with the registering program. → [[xbel]](#ref-xbel)
 
 <a id="gl-relaunch"></a>**Relaunch**  
-Restart of an app window (e.g. Claude) by session-snap after the browser process containing it has been terminated by `kill`. → [browsers](user.md#sec-browser)
+Restart of an app window (e.g. Claude) by session-snap after the browser process containing it has been terminated by `kill`; `relaunch = no` switches it off (since 2.4.0). → [browsers](user.md#sec-browser)
 
 <a id="gl-restorelast"></a>**--restore-last-session**  
 Chrome start switch: every profile Chrome opens at startup restores its last session; it has no effect on a Chrome that is already running. → [[chromestartup]](#ref-chromestartup), [[chromerestore]](#ref-chromerestore)
@@ -181,8 +181,11 @@ Marker with which a sandbox (e.g. Flatpak) connects its applications to the comp
 <a id="gl-session"></a>**Session (new session), double fork**  
 `setsid()` creates a session without controlling terminal; a second `fork()` re-parents the program to the session's subreaper or init, so it survives the terminal and session-snap and never becomes a zombie of session-snap. → [[pysubprocess]](#ref-pysubprocess), [[kill2]](#ref-kill2)
 
+<a id="gl-snss"></a>**Session file (Chrome), SNSS**  
+File below `<profile>/Sessions/` in which a Chrome-based browser continuously notes its windows and tabs as a list of commands (`Session_*`: browser windows, `Apps_*`: web-app windows); it starts with the signature `SNSS`. An internal format, documented only in the Chromium source. session-snap reads it to record every window (since 2.4.0). → [recorded windows](user.md#sec-browserwindows), [[chromesession]](#ref-chromesession)
+
 <a id="gl-sessionrestore"></a>**Session restore (browser)**  
-The browser's own function to reopen the windows and tabs of the last session at start-up; used by session-snap instead of recording addresses. → [browsers](user.md#sec-browser)
+The browser's own function to reopen the windows and tabs of the last session at start-up; used by session-snap for Firefox and for snapshots without recorded windows; since 2.4.0 the windows of Chrome-based browsers are recorded by session-snap itself. → [browsers](user.md#sec-browser), [recorded windows](user.md#sec-browserwindows)
 
 <a id="gl-sigkill"></a>**SIGKILL**  
 Signal 9; terminates a process immediately; it cannot be caught, blocked or ignored. → [[signal7]](#ref-signal7), [[kill2]](#ref-kill2)
@@ -258,6 +261,8 @@ Checked between 14 October and 1 November 2026; **[V]** content verified, **[I]*
 - <a id="ref-desktopspec"></a>**[desktopspec]** freedesktop.org: *Desktop Entry Specification* (single page) — desktop file ID rule, Exec field codes. <https://specifications.freedesktop.org/desktop-entry/latest-single/> — **[V]**
 - <a id="ref-cosmicnotif"></a>**[cosmicnotif]** System76: *cosmic-notifications* source code — capabilities `body`, `icon-static`, `persistence`, `actions` (`src/subscriptions/notifications.rs`); timeout 0 = no expiry (`src/app.rs`). <https://github.com/pop-os/cosmic-notifications> — **[V]** (repository cloned on 1 Nov 2026)
 - <a id="ref-mpris"></a>**[mpris]** freedesktop.org: *MPRIS D-Bus Interface Specification*, `org.mpris.MediaPlayer2.Player` (`Seek` in microseconds, `Play`, `Pause`, `Volume`). <https://specifications.freedesktop.org/mpris-spec/latest/Player_Interface.html> — **[V]** (12 Dec 2026)
+- <a id="ref-chromesession"></a>**[chromesession]** Chromium source: `components/sessions/core/session_service_commands.cc` (ids of the session commands). <https://chromium.googlesource.com/chromium/src/+/dc1b807d/components/sessions/core/session_service_commands.cc> — **[V]** (26 Dec 2026)
+- <a id="ref-chromedebug"></a>**[chromedebug]** Chrome for Developers: *Changes to remote debugging switches to improve security* (ignored for the default data directory from Chrome 136). <https://developer.chrome.com/blog/remote-debugging-port> — **[V]** (26 Dec 2026)
 - <a id="ref-vlcdbus"></a>**[vlcdbus]** VideoLAN: VLC 3.0.20 source, `modules/control/dbus/dbus.c` (bus name per instance, `xesam:url`, `mpris:length`) and `dbus_player.c` (`Seek` clamps at 0). <https://github.com/videolan/vlc/blob/3.0.20/modules/control/dbus/dbus.c> — **[V]** (12 Dec 2026)
 - <a id="ref-vlcinput"></a>**[vlcinput]** VideoLAN: VLC 3.0.20 source, `src/input/input.c` (`MainLoopTryRepeat()`: `input-repeat` seeks to the start of the same input). <https://github.com/videolan/vlc/blob/3.0.20/src/input/input.c> — **[V]** (raw, 1 Nov 2026)
 - <a id="ref-escdelay"></a>**[escdelay]** ncurses: *curs_variables(3x)* (`ESCDELAY`). <https://www.man7.org/linux/man-pages/man3/curs_variables.3x.html> — **[I]**
