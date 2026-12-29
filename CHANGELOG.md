@@ -8,6 +8,8 @@ were delivered as single files and imported into the repository afterwards (see
 
 ## [Unreleased]
 
+## [2.4.2] - 2026-12-29
+
 ### Changed
 - Documentation brought up to the state of 2.4.1; the releases 2.3.2 to 2.4.1 had changed
   behaviour, a module and a setting without it. User guide: recorded windows of
