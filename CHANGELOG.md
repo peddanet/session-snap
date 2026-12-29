@@ -8,6 +8,22 @@ were delivered as single files and imported into the repository afterwards (see
 
 ## [Unreleased]
 
+### Fixed
+- Alt-Tab order: `save`, `restore` and `reload` (run by the installation) start the watcher
+  when its autostart entry exists but no watcher runs, and say so. Seen on the target
+  system: the autostart entry had not started the watcher at three logins in a row, so
+  snapshots silently got the order of creation instead of the arranged order.
+- Preview frames: with the order "as started" (`--order keep`) the VLCs stayed black,
+  because no window was activated after the frames. The preview process now activates
+  the started windows in the order of their start. The order chosen for a restore and the
+  beginning and the end of the arranging step are written to the log.
+- A file in the COSMIC Media Player played at once after a restore, because that player has
+  no option to start paused. It is now paused through MPRIS as soon as it appears on the
+  session bus (background process `session-snap pause-new`).
+- The log held the full web addresses of started browser windows, which can carry session
+  identifiers. It now keeps only scheme and host. Addresses already in the log file
+  stay there until the file is removed.
+
 ## [2.4.2] - 2026-12-29
 
 ### Changed

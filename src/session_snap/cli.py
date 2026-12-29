@@ -2001,6 +2001,24 @@ def spawn_detached(cmd: list, cwd: str, env: dict | None = None) -> None:
         raise OSError(err.decode("utf-8", "replace"))
 
 
+_URL_REST = re.compile(r"(https?://[^/\s?#]+)[/?#]\S+")
+
+
+def log_cmd(cmd: list) -> str:
+    """Command line for the log file: of every web address only scheme and host.
+
+    Paths and queries of addresses can carry session identifiers and tokens; the log
+    must not keep them.
+
+    Args:
+        cmd: Command.
+
+    Returns:
+        The command as one shell-quoted line.
+    """
+    return shlex.join(_URL_REST.sub(r"\1/...", a) for a in cmd)
+
+
 def _prefix(i: int, n: int, e: dict) -> str:
     return f"[{i:>3}/{n}] {CAT_LABEL[e['category']]:<18}"
 
@@ -2131,7 +2149,7 @@ def run_launches(entries: list, delay: float, dry_run: bool = False,
             restored_browser = True
         tail = "" if good else f"  -> {msg}"
         print(f"{_prefix(i, len(entries), e)} {'OK  ' if good else 'FAIL'}  {what}{tail}")
-        log.info("launch %s: %s | %s", "ok" if good else "FAILED", shlex.join(e["cmd"]), msg)
+        log.info("launch %s: %s | %s", "ok" if good else "FAILED", log_cmd(e["cmd"]), msg)
         ok, fail = ok + good, fail + (not good)
         if good and e in to_max:
             started_max.append(e)
@@ -2615,7 +2633,7 @@ def _relaunch_apps(ended: list) -> int:
         e = {"category": CAT_BROWSER, "program": name, "cmd": list(cmd), "files": [], "cwd": ""}
         good, msg = launch(e)
         print(f"            START    {name}: {'started again' if good else msg}")
-        log.info("relaunch app %s: %s | %s", name, shlex.join(cmd), msg)
+        log.info("relaunch app %s: %s | %s", name, log_cmd(cmd), msg)
         count += good
     return count
 
@@ -3373,7 +3391,10 @@ def cmd_reload(timeout: float = 10.0) -> int:
         0 if accepted or nothing runs, 1 if rejected or unanswered.
     """
     if not watcher_alive():
-        print("No watcher (watch) is running - nothing to reload.")
+        if ensure_watcher():
+            print("The watcher (watch) was not running - started with the installed release.")
+        else:
+            print("No watcher (watch) is running - nothing to reload.")
         return 0
     STATE_DIR.mkdir(parents=True, exist_ok=True)
     _restart_answer().unlink(missing_ok=True)
@@ -3629,6 +3650,29 @@ def restart_watcher() -> bool:
     stop_watcher()
     spawn_detached([str(PROGRAM), "watch"], str(Path.home()))
     return True
+
+
+def ensure_watcher() -> bool:
+    """Start the watcher when its autostart entry exists but no watcher runs.
+
+    The autostart entry says that the user wants the Alt-Tab order recorded. Without a
+    running watcher a snapshot only gets the order in which the windows were created.
+
+    Returns:
+        True if the watcher was started now.
+    """
+    if watcher_alive() or not autostart_file().exists():
+        return False
+    try:
+        started = restart_watcher()
+    except OSError as exc:
+        log.info("watch: not started: %s", exc)
+        return False
+    if started:
+        log.info("watch: was not running although the autostart entry exists - started")
+    else:
+        log.info("watch: not running and not startable: %s", watcher_start_problem())
+    return started
 
 
 def _match_windows(entries: list, windows: list) -> dict:
@@ -4578,6 +4622,10 @@ def cmd_save(cfg, label: str | None, interactive: bool, kill_after: bool = False
         Exit code.
     """
     relaunch = relaunch and cfg.get("relaunch", True)
+    if ensure_watcher():
+        print("Note: the watcher that records the Alt-Tab order was not running - it is "
+              "started now.\n      This snapshot gets the order in which the windows were "
+              "created, not the order\n      you arranged: arrange the windows and save again.")
     entries = build_entries(cfg)
     print(f"Recorded: {len(entries)} entries  [{_counts(entries)}]")
     if not entries:
@@ -4793,6 +4841,11 @@ def cmd_restore(cfg, spec: str | None, start_all: bool, dry_run: bool,
     chosen = ([e for e in chosen if "--restore-last-session" in e["cmd"]]
               + [e for e in chosen if "--restore-last-session" not in e["cmd"]])
     log.info("restore from %s: %d entries%s", path, len(chosen), " (dry-run)" if dry_run else "")
+    log.info("restore: Alt-Tab order '%s'", mode)
+    if not dry_run and ensure_watcher():
+        print("Note: the watcher that records the Alt-Tab order was not running - started.")
+    if player_opts and not dry_run:
+        start_pause_new(cfg, chosen)
     with Overlay("Restore", cfg["overlay"] and not dry_run):
         rc = run_launches(chosen, cfg["delay"], dry_run,
                           cfg["maximize"] if maximize else set(), cfg["maximize_timeout"],
@@ -4801,14 +4854,16 @@ def cmd_restore(cfg, spec: str | None, start_all: bool, dry_run: bool,
         ordered = chosen + [e for e in entries if signature(e) not in sigs]
         # A paused VLC draws its preview frame only when its window is activated AFTER the
         # frame was played. With a preview the windows are therefore arranged by the
-        # preview process once the frames are done, not here.
-        later = bool(mode == "saved" and player_opts and not dry_run
-                     and preview_files(cfg, chosen))
+        # preview process once the frames are done, not here. This holds for both orders:
+        # "keep" activates the started windows in the order of their start, which is the
+        # order they have anyway - without that pass the VLCs would stay black.
+        later = bool(player_opts and not dry_run and preview_files(cfg, chosen))
         if mode == "saved" and not later:
             _apply_order(ordered, cfg["maximize_timeout"], dry_run)
     if player_opts and not dry_run:
-        started = start_preview(cfg, chosen, ordered if later else None)
-        if later and not started:
+        after = entries_to_arrange(mode, chosen, ordered)
+        started = start_preview(cfg, chosen, after if later else None)
+        if later and not started and mode == "saved":
             _apply_order(ordered, cfg["maximize_timeout"], dry_run)
     return rc
 
@@ -4835,6 +4890,61 @@ def apply_preview_options(entries: list, percent: int) -> list:
 
 
 ORDER_FILE_NAME = "order-after-preview.json"
+
+# Players without an option to start paused, and the prefix of their MPRIS bus names: they
+# are paused through MPRIS as soon as they appear on the session bus. cosmic-player knows
+# only --help, --size, --thumbnail and --version (src/argparse.rs, commit fc80bb3 of
+# 22 Dec 2026) and registers org.mpris.MediaPlayer2.cosmic-player.pid<PID> (src/mpris.rs).
+PAUSE_BY_MPRIS = {"cosmic-player": "org.mpris.MediaPlayer2.cosmic-player"}
+
+
+def entries_to_arrange(mode: str | None, chosen: list, ordered: list) -> list:
+    """The entries whose windows the preview process activates after the frames.
+
+    Args:
+        mode: "saved" for the Alt-Tab order of the snapshot, anything else keeps the
+            order of the start.
+        chosen: The entries started now, in the order of their start.
+        ordered: All entries of the snapshot with their recorded positions.
+
+    Returns:
+        For "saved" the entries of the snapshot; otherwise copies of the started entries
+        with their start index as position.
+    """
+    if mode == "saved":
+        return ordered
+    return [dict(e, order=i) for i, e in enumerate(chosen)]
+
+
+def start_pause_new(cfg: dict, entries: list) -> int:
+    """Start the background process that pauses players without a pause option.
+
+    Args:
+        cfg: Configuration (delay, maximize_timeout).
+        entries: The entries that are about to be started.
+
+    Returns:
+        Number of background processes started.
+    """
+    count: dict = {}
+    for e in entries:
+        prefix = PAUSE_BY_MPRIS.get(player_of(e["cmd"])[0]) if e["category"] == CAT_VLC else None
+        if prefix:
+            count[prefix] = count.get(prefix, 0) + 1
+    if not count or not shutil.which("gdbus"):
+        return 0
+    seconds = len(entries) * cfg["delay"] + cfg["maximize_timeout"] + 30
+    started = 0
+    for prefix, n in count.items():
+        try:
+            spawn_detached([sys.executable, "-m", "session_snap", "pause-new", "--prefix", prefix,
+                            "--count", str(n), "--seconds", f"{seconds:.0f}"], str(Path.home()))
+        except OSError as exc:
+            log.info("pause: not started: %s", exc)
+            continue
+        started += 1
+        log.info("pause: waiting for %d player(s) %s", n, prefix)
+    return started
 
 
 def preview_files(cfg: dict, entries: list) -> list:
@@ -4909,7 +5019,9 @@ def order_from_file(path: str, timeout: float) -> None:
         log.info("preview: order file not usable: %s", exc)
         return
     Path(path).unlink(missing_ok=True)
+    log.info("preview: arranging the windows of %d entries after the frames", len(entries))
     _apply_order(entries, timeout, False)
+    log.info("preview: arranging finished")
 
 
 def _report_protected(protected: list) -> None:
@@ -5678,6 +5790,11 @@ def build_parser() -> argparse.ArgumentParser:
     pv.add_argument("--order-from", metavar="FILE",
                     help="arrange the windows of the entries in FILE after the frames")
     pv.add_argument("files", nargs="*", help="the restored video files")
+    pn = sub.add_parser("pause-new", help="pause players that cannot start paused "
+                                          "(started by restore in the background)")
+    pn.add_argument("--prefix", required=True, help="prefix of the MPRIS bus names")
+    pn.add_argument("--count", type=int, default=1, help="number of players to pause")
+    pn.add_argument("--seconds", type=float, default=60.0, help="how long to wait for them")
     return ap
 
 
@@ -5726,6 +5843,8 @@ def main(argv: list | None = None) -> int:  # pylint: disable=too-many-return-st
         return cmd_reload()
     if a.cmd == "desktop-entry":
         return cmd_desktop_entry(a.remove)
+    if a.cmd == "pause-new":
+        return 0 if preview.pause_new(a.prefix, a.count, a.seconds) == a.count else 1
     if a.cmd == "preview":
         if a.order_from:
             return preview.run_preview(
