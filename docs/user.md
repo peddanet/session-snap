@@ -1258,7 +1258,19 @@ The window switcher (Alt-Tab) of COSMIC is provided by the launcher plugin `cosm
 
 It is started at every login through the autostart entry `~/.config/autostart/session-snap-watch.desktop`. On Pop!_OS, `cosmic-session` pulls in `xdg-desktop-autostart.target`, whose services the systemd generator creates from these entries [[cosmicsession]](#ref-cosmicsession), [[xdgautostartgen]](#ref-xdgautostartgen), [[autostart]](#ref-autostart).
 
-**When the watcher does not run.** Without it a snapshot only gets the order in which the windows were created, and arranging the windows before `save` has no effect. Since the release after 2.4.2, `save`, `restore` and the installation therefore start the watcher themselves when the autostart entry exists and no watcher runs. `save` then says that this snapshot still has the order of creation: arrange the windows and save again. Seen on the target system: after three logins between 13 and 28 Dec 2026 the autostart entry had not started the watcher; why the desktop session did not run the entry is not established. `session-snap watch --status` shows whether it runs.
+**When the watcher does not run.** Without it a snapshot only gets the order in which the windows were created, and arranging the windows before `save` has no effect. Since the release after 2.4.2, `save`, `restore` and the installation therefore start the watcher themselves when the autostart entry exists and no watcher runs. `save` then says that this snapshot still has the order of creation: arrange the windows and save again. `session-snap watch --status` shows whether it runs.
+
+**Encrypted home folder.** With a home folder that is unlocked only at login (fscrypt with PAM, measured on Pop!_OS 24.04 with systemd 255) the generator of systemd runs while `~/.config/autostart` is still unreadable. It then creates no service for any entry there and reports nothing, so the watcher is not started at login. The entry itself is valid: the generator run by hand after the login creates the service. A copy of the entry in `/etc/xdg/autostart` is readable before the unlock. It must not name the program in the home folder directly, because the generator skips an entry whose program it cannot find; `/bin/sh` resolves the path when the service starts:
+
+~~~ini
+[Desktop Entry]
+Type=Application
+Name=session-snap watch
+Exec=/bin/sh -c "exec ~/.local/bin/session-snap watch"
+NoDisplay=true
+~~~
+
+Writing below `/etc` needs `sudo`; `install.sh` never does that, so this file is placed by hand. A file there belongs to no package, and package updates leave it alone; a new installation of the system removes it.
 
 ```bash
 session-snap watch --start      # create the autostart entry and start it now (done by install.sh)

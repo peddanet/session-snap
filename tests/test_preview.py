@@ -699,3 +699,30 @@ def test_windows_to_arrange_after_the_frames() -> None:
     assert cli.entries_to_arrange("saved", [a, b], ordered) is ordered
     assert cli.entries_to_arrange("keep", [a, b], ordered) == [dict(a, order=0), dict(b, order=1)]
     assert a["order"] == 7                                   # the entries are not changed
+
+
+def test_watcher_is_not_started_for_another_layout(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """With a state folder outside the XDG layout (SESSION_SNAP_DIR, as in the tests) the
+    autostart entry of the home folder does not start the installed watcher: that watcher
+    would run with the foreign state folder and never end.
+
+    Args:
+        tmp_path: Temporary folder of the test.
+        monkeypatch: pytest fixture to replace the functions around the watcher.
+    """
+    cli = _cli()
+    home = tmp_path / "home"
+    entry = home / ".config" / "autostart" / "session-snap-watch.desktop"
+    entry.parent.mkdir(parents=True)
+    entry.write_text("[Desktop Entry]\n", encoding="utf-8")
+    calls: list = []
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("XDG_STATE_HOME", raising=False)
+    monkeypatch.setattr(cli, "autostart_file", lambda: entry)
+    monkeypatch.setattr(cli, "watcher_alive", lambda lock=None: False)
+    monkeypatch.setattr(cli, "restart_watcher", lambda: calls.append(1) or True)
+    monkeypatch.setattr(cli, "STATE_DIR", tmp_path / "other")
+    assert cli.ensure_watcher() is False and not calls
+    monkeypatch.setattr(cli, "STATE_DIR", home / ".local" / "state" / "session-snap")
+    assert cli.ensure_watcher() is True and calls == [1]
