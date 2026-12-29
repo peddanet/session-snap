@@ -3657,12 +3657,18 @@ def ensure_watcher() -> bool:
 
     The autostart entry says that the user wants the Alt-Tab order recorded. Without a
     running watcher a snapshot only gets the order in which the windows were created.
+    The entry in the home folder belongs to the XDG layout: with another state folder
+    (SESSION_SNAP_DIR, as in the tests) the installed watcher is not started for it.
 
     Returns:
         True if the watcher was started now.
     """
-    if watcher_alive() or not autostart_file().exists():
+    entry = autostart_file()
+    if watcher_alive() or not entry.exists():
         return False
+    xdg_layout = STATE_DIR == xdg_dir("XDG_STATE_HOME", ".local/state") / "session-snap"
+    if not xdg_layout and entry.is_relative_to(Path.home()):
+        return False                # entry of the home folder, state folder of another layout
     try:
         started = restart_watcher()
     except OSError as exc:
