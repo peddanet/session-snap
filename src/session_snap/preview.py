@@ -102,8 +102,15 @@ def vlc_names() -> list:
     return [n for n in names if n == VLC_PREFIX or n.startswith(VLC_PREFIX + ".")]
 
 
+MPRIS_PREFIX = "org.mpris.MediaPlayer2."
+
+
 def bus_names(prefix: str) -> list:
     """Bus names on the session bus that are the prefix or start with it and a dot.
+
+    A name that repeats the MPRIS prefix in front of it counts, too: the COSMIC Media
+    Player registers as ``org.mpris.MediaPlayer2.org.mpris.MediaPlayer2.cosmic-player.pid<N>``
+    (seen with the player of Pop!_OS 24.04 in December 2026).
 
     Args:
         prefix: Start of the names, e.g. ``org.mpris.MediaPlayer2.cosmic-player``.
@@ -114,7 +121,8 @@ def bus_names(prefix: str) -> list:
     out = gdbus_call("org.freedesktop.DBus", "/org/freedesktop/DBus",
                      "org.freedesktop.DBus.ListNames")
     names = re.findall(r"'([^']+)'", out or "")
-    return [n for n in names if n == prefix or n.startswith(prefix + ".")]
+    starts = (prefix + ".", MPRIS_PREFIX + prefix + ".")
+    return [n for n in names if n == prefix or n.startswith(starts)]
 
 
 def pause_new(prefix: str, count: int, seconds: float, poll: float = 0.2) -> int:
@@ -392,7 +400,8 @@ def _after(after_frames: Callable[[], None] | None) -> None:
 
 def run_preview(files: list, percent: int, play: float, parallel: int, wait: float,
                 timeout: float = 10.0, check_every: float = CHECK_EVERY,
-                after_frames: Callable[[], None] | None = None) -> int:
+                after_frames: Callable[[], None] | None = None,
+                progress: Callable[[int, int], None] | None = None) -> int:
     """Show preview frames in the restored VLCs, then watch them until their first play.
 
     Args:
@@ -407,6 +416,8 @@ def run_preview(files: list, percent: int, play: float, parallel: int, wait: flo
             (also when there is nothing to show), before the VLCs are watched. A paused
             VLC draws the frame only when its window is activated after that, so restore
             arranges the windows here.
+        progress: Called with (finished, found) VLCs once they are found and after every
+            VLC; restore shows it while it keeps the input locked.
 
     Returns:
         Exit code (0 also when there is nothing to do).
@@ -424,11 +435,17 @@ def run_preview(files: list, percent: int, play: float, parallel: int, wait: flo
     lock = threading.Lock()
     results: dict = {SHOWN: [], NO_PLAYBACK: [], FAILED: []}
 
+    def tell() -> None:
+        if progress is not None:
+            progress(sum(len(v) for v in results.values()), len(players))
+
     def one(p: tuple) -> None:
         result = show_frame(p[0], p[2], percent, play, timeout)
         with lock:
             results[result].append(p)
+            tell()
 
+    tell()
     began = time.monotonic()
     with ThreadPoolExecutor(max_workers=max(1, parallel)) as pool:
         list(pool.map(one, players))
