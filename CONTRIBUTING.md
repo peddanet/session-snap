@@ -8,7 +8,7 @@ guide [docs/developer.md](docs/developer.md) explains the design.
 ## Rules of the project
 
 - **Normal user only.** The tool refuses to run as root; so do the tests and `tools/check.sh`.
-- **User interface German, code and documentation English** (identifiers, docstrings in
+- **Everything English**: user interface, code and documentation (identifiers, docstrings in
   Google style, comments, `docs/`).
 - **Standard library only** for the program; the check tools are development dependencies
   (extra `dev`).

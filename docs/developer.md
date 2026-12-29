@@ -94,10 +94,11 @@ Table: Function reference by section.
 | /proc scan | `Proc`, `read_stat()`, `scan_processes()`, `argv_files()`, `argv_file_args()`, `file_cmd()`, `_read_environ()`, `launched_from()`, `fd_files()`, `desktop_exec_names()` | raw process data, exact restart command, origin |
 | applications | `desktop_apps()`, `exec_tokens()`, `app_flag()`, `app_launch()`, `browser_family()`, `browser_app_windows()`, `app_window_entries()`, `desktop_aliases()`, `mime_of()`, `handlers_for()`, `load_programs()`, `save_programs()`, `program_cmd()`, `apply_programs()`, `player_of()`, `apply_player_options()` | desktop entries, MIME, program choice, start options |
 | browser sessions | `chrome_data_dir()`, `chrome_profiles()`, `firefox_profile_dir()`, `annotate_browser_sessions()`, `firefox_set_resume()`, `end_background_browser()`, `prepare_browser_sessions()` | profiles at save, session restore at restore |
+| recorded browser windows | `process_epoch()`, `recorded_browser_windows()`, `browser_window_entries()`; module `browser_state.py`: `Pickle`, `read_commands()`, `State`, `current_url()`, `openable()`, `chrome_windows()` | windows, tabs and web-app windows of Chrome-based browsers read from the session files and restored per window (since 2.4.0, [recorded windows](user.md#sec-browserwindows)) |
 | entries | `is_look_var()`, `look_env()`, `session_look_env()`, `restore_env()`, `_entry()`, `_file_entries()`, `_flatpak_entries()`, `_host_entries()`, `build_entries()`, `signature()` | appearance variables, classification into entries, process identity |
 | snapshots | `snapshot_name()`, `save_snapshot()`, `load_snapshot()`, `list_snapshots()`, `archive_dir()`, `list_archived()`, `rename_snapshot()`, `move_snapshot()`, `delete_snapshot()` | storage rule, atomic write, management |
 | launching | `launch()`, `spawn_detached()`, `window_names()`, `window_mode()`, `_app_window_appears()`, `run_launches()` | checks, detached start, maximizing / fullscreen |
-| preview frame | `apply_preview_options()`, `start_preview()`; module `preview.py`: `find_players()`, `show_frame()`, `wait_playing()`, `Watchers`, `run_preview()`, `mpv_options()`; script `src/session_snap/data/preview.lua` | frame from the middle for restored paused videos: mpv script, VLC through MPRIS with `gdbus` in a detached background process ([preview frame](user.md#sec-preview)) |
+| preview frame | `apply_preview_options()`, `preview_files()`, `start_preview()`, `order_from_file()`; module `preview.py`: `find_players()`, `show_frame()`, `wait_playing()`, `Watchers`, `run_preview()`, `mpv_options()`; script `src/session_snap/data/preview.lua` | frame from the middle for restored paused videos: mpv script, VLC through MPRIS with `gdbus` in a detached background process ([preview frame](user.md#sec-preview)) |
 | busy overlay | `parse_overlay()`, `Overlay`, `busy()`, `overlay_keyboard()`; helper module `overlay_gtk.py` | progress display above all windows (GTK layer-shell helper with the system Python, fallback notification), cancel by button / Esc / Ctrl+C |
 | menu entry | `ICON_FILE`, `desktop_entry_paths()`, `desktop_entry_text()`, `cmd_desktop_entry()` | `.desktop` file and the icon `src/session_snap/data/session-snap.svg` (package data) copied below `XDG_DATA_HOME` |
 | terminating | `protected_pids()`, `kill_targets()`, `force_safe()`, `terminate()`, `_relaunch_apps()` | targets, signals (SIGKILL without question for players/viewers), relaunch |
@@ -111,7 +112,7 @@ Table: Function reference by section.
 
 **Files besides the code:** `src/session_snap/data/` holds package data installed with the program (the icon); `examples/` holds a sample of every file that lives outside the clone (`config.ini.sample`, `programs.ini.sample`, `privacy/denylist.sample.txt`, `privacy/allowlist.sample.txt`, the Lorem-ipsum `demo-snapshot.json` and `make_demo_media.py`); `docs/images/` holds the screenshots and the social preview of GitHub (`social-preview.svg` is the source of `social-preview.png`). Test T59d keeps the samples in step with the code; [CONTRIBUTING.md](../CONTRIBUTING.md) says where each file goes.
 
-**Conventions:** standard library only; lines at most 99 characters (the PDF listings must not wrap); code and comments in English, user interface texts in German without umlauts; functions that touch the user's processes always re-validate the process identity.
+**Conventions:** standard library only; lines at most 99 characters (the PDF listings must not wrap); code and comments in English, user interface texts in English (since 2.2.3); functions that touch the user's processes always re-validate the process identity.
 
 <a id="sec-datamodel"></a>
 
@@ -145,6 +146,8 @@ Table: Fields of an entry.
 | `flatpak` | string | Flatpak application ID or empty |
 | `protect` | string | reason why `kill` must not touch the process, or empty |
 | `app` | bool | present and `true` for a browser app window entry |
+| `browser_profiles` | list | open profiles of a browser at capture time (since 1.7.9) |
+| `browser_windows` | list | Chrome-based browsers: one object per open window with `profile`, `kind` (`normal` or `app`), `urls` (address per tab, in tab order) and `app_id` (since 2.4.0) |
 | `argv` | list | original command line of the process (videos/images) |
 | `launched_from`, `launched_via` | string | desktop file ID of the launcher entry and how it was determined |
 | `found_via` | string | `window title '…'` for images recovered from a window title (since 1.5.0) |
@@ -338,6 +341,22 @@ The origin is informational; the restart always uses the recorded command line.
 `app_flag()` finds `--app-id=…` or `--app=…` in a browser command line. `app_launch()` searches all desktop entries, including hidden ones, for an `Exec` line that contains the same flag. If one is found, its name ("Claude") and its expanded `Exec` line become the app entry; otherwise the recorded command with the profile flags and the app flag is used.
 
 In `kill_targets()`, app entries are indexed by PID **from the current scan**. Every target therefore carries the list of app windows living in its process (`relaunch`), regardless of which entries were selected.
+
+**Recorded windows (2.4.0).** `annotate_browser_sessions()` calls `recorded_browser_windows()` for every Chrome-based browser entry. It reads a data directory only when the link `SingletonLock` (`<host>-<pid>`) names the recorded process, and passes the start time of the process (`process_epoch()`: boot time from `/proc/stat` plus the clock ticks of the entry, minus 5 s) to `browser_state.chrome_windows()`. That function takes, per profile, the newest file `Sessions/Session_*` and `Sessions/Apps_*` not older than this time and replays its commands with the class `State`. The module only reads. `prepare_browser_sessions()` replaces a browser entry with recorded windows by the entries of `browser_window_entries()` and drops the snapshot's own app entries whose app id is among them; an entry without recorded windows keeps the path through `--restore-last-session`. Reasons and alternatives: [decision 0001](decisions/0001-own-record-of-chrome-windows.md).
+
+Table: Commands of a session file (SNSS) that `State` applies; all others are skipped.
+
+| Id | Command | Used for |
+|----|---------|----------|
+| 0 | tab belongs to window | grouping |
+| 2 | index of the tab in its window | tab order |
+| 6 | navigation entry of a tab (pickled) | address |
+| 7 | selected navigation entry | current address |
+| 9 | window type (0 normal, 2 app) | browser or web-app window |
+| 15 | application name (`_crx_<app id>`) | which web app |
+| 16, 17 | tab closed, window closed | what is still open |
+
+The file starts with the signature `SNSS` and a version word; every command is a 16-bit length, one byte id and the payload [[chromesession]](glossary.md#ref-chromesession). The tests build such files synthetically (`tests/test_browser_state.py`) and redirect `HOME`, so no test reads a real browser profile.
 
 <a id="sec-desktop"></a>
 
