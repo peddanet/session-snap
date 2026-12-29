@@ -8,6 +8,8 @@ were delivered as single files and imported into the repository afterwards (see
 
 ## [Unreleased]
 
+## [2.4.4] - 2026-12-29
+
 ### Fixed
 - The tests started the installed watcher on a machine that has the autostart entry
   (since 2.4.3): `save`, `restore` and `reload` saw the entry of the home folder, but
