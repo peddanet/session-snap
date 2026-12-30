@@ -1054,6 +1054,97 @@ def program_label(spec: str | None, apps: list | None = None) -> str:
     return spec
 
 
+def default_desktop_id(mime: str) -> str:
+    """Desktop-file ID of the program the desktop opens a MIME type with ('' if none).
+
+    Asks ``xdg-mime query default``, which reads the user's mimeapps.list - the place a
+    desktop setting or a switch between two players writes to.
+
+    Args:
+        mime: MIME type, e.g. "video/mp4".
+
+    Returns:
+        Desktop-file ID such as "vlc.desktop", or "".
+    """
+    tool = shutil.which("xdg-mime")
+    if not mime or not tool:
+        return ""
+    try:
+        r = subprocess.run([tool, "query", "default", mime], capture_output=True, text=True,
+                           timeout=10, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return r.stdout.strip() if r.returncode == 0 else ""
+
+
+def file_mime(path: str) -> str:
+    """MIME type of a file: from its name, else from ``xdg-mime query filetype``.
+
+    Args:
+        path: File to open.
+
+    Returns:
+        MIME type or "".
+    """
+    mime = mime_of(path)
+    tool = shutil.which("xdg-mime")
+    if mime or not tool:
+        return mime
+    try:
+        r = subprocess.run([tool, "query", "filetype", path], capture_output=True, text=True,
+                           timeout=10, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return r.stdout.strip() if r.returncode == 0 else ""
+
+
+def _same_program(first: str, second: str) -> bool:
+    """True if two program names of a command mean the same file."""
+    paths = [os.path.realpath(shutil.which(p) or p) for p in (first, second)]
+    return paths[0] == paths[1]
+
+
+def follow_default_vlc(entries: list) -> tuple[list, dict]:
+    """Start the videos that were recorded in VLC with the VLC the desktop has set.
+
+    Two VLC versions can be installed side by side (a package and a snap, for example), and
+    the desktop's default program for a video type says which one opens a file. Only VLC is
+    exchanged for VLC: an entry recorded in another player keeps its program, an entry with
+    an explicit program choice (``via``) keeps that choice, and if the default for the type
+    is not a VLC, is not installed or is the recorded program itself, nothing changes.
+
+    Args:
+        entries: Entries to start.
+
+    Returns:
+        (entries with replaced commands, {desktop-file ID: number of entries it starts}).
+    """
+    out: list = []
+    used: dict = {}
+    defaults: dict = {}                        # MIME type -> (desktop-file ID, Exec line)
+    apps = None
+    for e in entries:
+        if (e["category"] != CAT_VLC or not e["files"] or e.get("via")
+                or player_of(e["cmd"])[0] != "vlc"):
+            out.append(e)
+            continue
+        if apps is None:
+            apps = desktop_apps(include_hidden=True)
+        mime = file_mime(e["files"][0])
+        if mime not in defaults:
+            did = default_desktop_id(mime)
+            app = next((a for a in apps if a["id"] == did), None)
+            defaults[mime] = (did, app["exec"] if app else "")
+        did, exec_line = defaults[mime]
+        cmd = exec_tokens(exec_line, e["files"][0]) if exec_line else []
+        if not cmd or player_of(cmd)[0] != "vlc" or _same_program(cmd[0], e["cmd"][0]):
+            out.append(e)
+            continue
+        out.append(dict(e, cmd=cmd, via=did))
+        used[did] = used.get(did, 0) + 1
+    return out, used
+
+
 def program_cmd(spec: str, path: str, apps: list) -> list:
     """Start command for `path` with the chosen program (desktop ID or command).
 
@@ -4955,6 +5046,10 @@ def cmd_restore(cfg, spec: str | None, start_all: bool, dry_run: bool,
         return 0
     progs = dict(load_programs(), **(overrides or {}))
     chosen, warnings = apply_programs(chosen, progs)
+    chosen, vlcs = follow_default_vlc(chosen)
+    for did, count in vlcs.items():
+        print(f"VLC: {count} video(s) open with the VLC set on the desktop ({did}).")
+        log.info("restore: %d VLC video(s) start with the desktop default %s", count, did)
     if player_opts:
         chosen = apply_player_options(chosen, cfg["player_options"])
         if cfg["preview"]:
