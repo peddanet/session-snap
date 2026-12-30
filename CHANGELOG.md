@@ -8,6 +8,8 @@ were delivered as single files and imported into the repository afterwards (see
 
 ## [Unreleased]
 
+## [2.7.0] - 2026-12-30
+
 ### Changed
 - Videos: a video that was recorded in VLC starts with the VLC the desktop has set as
   the default program for its file type at the time of the restore
