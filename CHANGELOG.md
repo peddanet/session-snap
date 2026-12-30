@@ -8,6 +8,15 @@ were delivered as single files and imported into the repository afterwards (see
 
 ## [Unreleased]
 
+### Changed
+- Videos: a video that was recorded in VLC starts with the VLC the desktop has set as
+  the default program for its file type at the time of the restore
+  (`xdg-mime query default`). With two VLC versions installed side by side, a switch of
+  that default is followed by the next restore. Only VLC is exchanged for VLC: videos in
+  other players keep their program, a program chosen in `programs.ini` or with `--video`
+  wins, and without a VLC as default the recorded command starts unchanged.
+<!-- decision: 0005 -->
+
 ## [2.6.0] - 2026-12-29
 
 ### Changed

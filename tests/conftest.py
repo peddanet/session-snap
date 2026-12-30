@@ -25,3 +25,18 @@ def no_real_compositor(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch: pytest fixture to change the environment.
     """
     monkeypatch.setenv("WAYLAND_DISPLAY", "wayland-not-for-tests")
+
+
+@pytest.fixture(autouse=True)
+def no_real_default_programs(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No test asks the desktop of the developer which program opens a file type.
+
+    A test of that question takes the real function from the module before this fixture
+    replaces it, and gives it an invented ``xdg-mime``.
+
+    Args:
+        monkeypatch: pytest fixture to replace the function.
+    """
+    import importlib  # pylint: disable=import-outside-toplevel  # the program is imported by the tests
+    cli = importlib.import_module("session_snap.cli")
+    monkeypatch.setattr(cli, "default_desktop_id", lambda mime: "")
