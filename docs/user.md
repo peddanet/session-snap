@@ -24,6 +24,7 @@ Table: Changes from version 2.3.0 to 2.4.1.
 | 2.4.0 | Terminate | New setting `relaunch = no`: `kill` does not start web-app windows again ([configuration](#sec-config)). |
 | 2.4.1 | Videos | A demanding video (seen with 2160x3840 at 60 frames/s) no longer stays black: only movement of the position past the seek target counts as playing. |
 | next | Alt-Tab order | Several windows of **one program** (terminals, windows of a web app) keep their own places: `save` records the window title with the position, and the restore gives the place to the window with that title. Windows that are **not in the snapshot** stay in front of the arranged ones, in their own order; before, they ended behind all of them ([Alt-Tab order](#sec-order)). |
+| next | Videos | A video recorded in VLC starts with the **VLC the desktop has set** for its file type when the restore runs, so a switch between two installed VLC versions is followed. Videos in other players are not touched ([program choice](#sec-programs)). |
 | next | Restore | The input stays **locked until the preview frames are made and the windows are arranged**; before, both happened after the lock, and windows came to the front while the user worked ([preview frame](#sec-preview)). |
 | next | Videos | The COSMIC Media Player is found under the bus name it really uses and paused; a player a file manager runs only for a thumbnail (`--thumbnail`) is no longer recorded as an open video. |
 | next | Alt-Tab order | `save`, `restore` and the installation **start the watcher** when its autostart entry exists but no watcher runs; before, the order was silently not recorded ([Alt-Tab order](#sec-order)). |
@@ -822,6 +823,8 @@ The choice applies **per file type**: one program for videos, one for images. It
 * in the restore menu (option 7) or in the main menu (option 5);
 * on the command line with `session-snap programs --video … --image …`;
 * for a single restore with `restore --video … --image …`, which leaves the default unchanged.
+
+**Two VLC versions side by side.** VLC can be installed twice, for example as a package and as a snap, and the desktop's default program for a video type says which of the two opens a file. A video that was recorded **in VLC** is started with the VLC that is the default for its type at the time of the restore: session-snap asks `xdg-mime query default <type>`, which reads the user's `mimeapps.list`, and starts the `Exec` line of that desktop entry. A switch that changes the default between the two versions is therefore followed by the next restore, whichever version showed the video when the snapshot was saved; the restore prints how many videos this concerns. Only VLC is exchanged for VLC. A video recorded in mpv, Celluloid, SMPlayer, the COSMIC Media Player or any other player starts in that player; a program chosen here or with `--video` wins; and if the default for the type is not a VLC, is not installed, or is the recorded VLC itself, the recorded command starts unchanged.
 
 ## In the menu
 
